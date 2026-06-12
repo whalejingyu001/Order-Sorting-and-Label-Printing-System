@@ -1,0 +1,404 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:/Users/bh/.codex-data/wms-order-picking-system/dev.db"
+}
+
+model UploadBatch {
+  id              String       @id @default(cuid())
+  importBatchId   String?      @unique
+  name            String
+  orderFileName   String?
+  orderFilePath   String?
+  labelFileName   String?
+  labelFilePath   String?
+  status          BatchStatus  @default(PENDING)
+  totalOrders     Int          @default(0)
+  matchedLabels   Int          @default(0)
+  unmatchedLabels Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  importBatch     ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  orders          Order[]
+  labels          Label[]
+  waveGroups      WaveGroup[]
+  exceptions      Exception[]
+}
+
+model ImportBatch {
+  id              String         @id @default(cuid())
+  sourceType      ImportSourceType
+  sourceName      String
+  status          ImportBatchStatus @default(PENDING)
+  totalOrders     Int            @default(0)
+  totalLabels     Int            @default(0)
+  matchedOrders   Int            @default(0)
+  unmatchedLabels Int            @default(0)
+  exceptionCount  Int            @default(0)
+  createdAt       DateTime       @default(now())
+  completedAt     DateTime?
+  uploadBatch     UploadBatch?
+  files           ImportFile[]
+  jobs            ImportJob[]
+  orders          Order[]
+  labels          Label[]
+  waveGroups      WaveGroup[]
+  exceptions      Exception[]
+  operationLogs   OperationLog[]
+  outboundLogs    OutboundLog[]
+}
+
+model ImportFile {
+  id         String           @id @default(cuid())
+  batchId     String
+  fileType    ImportFileType
+  fileName    String
+  filePath    String
+  fileHash    String
+  status      ImportFileStatus @default(RECEIVED)
+  createdAt   DateTime         @default(now())
+  batch       ImportBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+}
+
+model ImportJob {
+  id            String         @id @default(cuid())
+  batchId        String?
+  type          ImportJobType
+  status        JobStatus      @default(PENDING)
+  configJson    Json?
+  resultSummary Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  batch         ImportBatch?   @relation(fields: [batchId], references: [id], onDelete: SetNull)
+}
+
+model WaveRule {
+  id              String        @id @default(cuid())
+  name            String
+  code            String        @unique
+  priority        Int
+  enabled         Boolean       @default(true)
+  conditionJson   Json
+  targetWaveType  WaveGroupType
+  targetWaveName  String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  batchId         String
+  importBatchId   String?
+  orderId         String
+  shippingChannel String?
+  trackingNumber  String?
+  labelId         String?
+  waveGroupId     String?
+  status          OrderStatus @default(PENDING)
+  isCbt           Boolean     @default(false)
+  labelFilePath   String?
+  labelPageNumber Int?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  batch           UploadBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  importBatch     ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  waveGroup       WaveGroup?  @relation(fields: [waveGroupId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+  labels          Label[]
+  scanLogs        ScanLog[]
+  exceptions      Exception[]
+  outboundLogs    OutboundLog[]
+  notificationLogs NotificationLog[]
+
+  @@unique([batchId, orderId])
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderPk      String
+  sku          String
+  quantity     Int
+  location     String?
+  warehouseBin String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  order        Order    @relation(fields: [orderPk], references: [id], onDelete: Cascade)
+}
+
+model Label {
+  id              String           @id @default(cuid())
+  batchId         String
+  importBatchId   String?
+  orderPk         String?
+  trackingNumber  String?
+  labelId         String?
+  filePath        String
+  fileHash        String?
+  pageNumber      Int
+  rawText         String?
+  hasCbt          Boolean          @default(false)
+  shippingChannel String?
+  parseStatus     LabelParseStatus @default(PARSED)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  batch           UploadBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  importBatch     ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  order           Order?           @relation(fields: [orderPk], references: [id], onDelete: SetNull)
+  exceptions      Exception[]
+}
+
+model WaveGroup {
+  id              String          @id @default(cuid())
+  batchId         String
+  importBatchId   String?
+  name            String
+  type            WaveGroupType
+  totalOrders     Int             @default(0)
+  completedOrders Int             @default(0)
+  status          WaveGroupStatus @default(NOT_STARTED)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  batch           UploadBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  importBatch     ImportBatch?    @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  orders          Order[]
+  scanLogs        ScanLog[]
+  outboundLogs    OutboundLog[]
+
+  @@unique([batchId, type])
+}
+
+model ScanLog {
+  id            String     @id @default(cuid())
+  waveGroupId    String
+  orderPk       String?
+  sku           String
+  action        ScanAction
+  result        ScanResult
+  message       String
+  workstationId String?
+  createdAt     DateTime   @default(now())
+  waveGroup     WaveGroup  @relation(fields: [waveGroupId], references: [id], onDelete: Cascade)
+  order         Order?     @relation(fields: [orderPk], references: [id], onDelete: SetNull)
+}
+
+model OutboundLog {
+  id            String         @id @default(cuid())
+  importBatchId String?
+  orderPk       String
+  waveGroupId   String
+  skuSummary    String
+  labelId       String?
+  trackingNumber String?
+  operatorId    String?
+  workstationId String?
+  status        OutboundStatus @default(COMPLETED)
+  createdAt     DateTime       @default(now())
+  importBatch   ImportBatch?   @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  order         Order          @relation(fields: [orderPk], references: [id], onDelete: Cascade)
+  waveGroup     WaveGroup      @relation(fields: [waveGroupId], references: [id], onDelete: Cascade)
+}
+
+model Exception {
+  id            String          @id @default(cuid())
+  batchId       String
+  importBatchId String?
+  orderPk       String?
+  labelPk       String?
+  type          ExceptionType
+  message       String
+  status        ExceptionStatus @default(OPEN)
+  contextJson   Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  batch         UploadBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  importBatch   ImportBatch?    @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  order         Order?          @relation(fields: [orderPk], references: [id], onDelete: SetNull)
+  label         Label?          @relation(fields: [labelPk], references: [id], onDelete: SetNull)
+}
+
+model OperationLog {
+  id            String      @id @default(cuid())
+  action        String
+  entityType    String
+  entityId      String
+  importBatchId String?
+  operatorId    String?
+  detailJson    Json?
+  createdAt     DateTime    @default(now())
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+}
+
+model NotificationLog {
+  id             String               @id @default(cuid())
+  channel        NotificationChannel
+  eventType      NotificationEventType
+  relatedOrderPk String?
+  payloadJson    Json?
+  status         NotificationStatus   @default(PENDING)
+  responseJson   Json?
+  createdAt      DateTime             @default(now())
+  relatedOrder   Order?               @relation(fields: [relatedOrderPk], references: [id], onDelete: SetNull)
+}
+
+model AgentLog {
+  id           String      @id @default(cuid())
+  taskType     AgentTaskType
+  action       String
+  status       AgentLogStatus @default(PENDING)
+  requestJson  Json?
+  responseJson Json?
+  message      String?
+  createdAt    DateTime    @default(now())
+}
+
+model Inventory {
+  id         String   @id @default(cuid())
+  sku        String
+  warehouse  String?
+  location   String?
+  quantity   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+enum BatchStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ImportSourceType {
+  MANUAL_UPLOAD
+  API
+  HERMES
+}
+
+enum ImportBatchStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ImportFileType {
+  ORDER
+  LABEL
+}
+
+enum ImportFileStatus {
+  RECEIVED
+  PARSED
+  FAILED
+}
+
+enum ImportJobType {
+  MANUAL_UPLOAD
+  API_PULL
+  HERMES_TRIGGER
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum OrderStatus {
+  PENDING
+  PICKING
+  READY_TO_PRINT
+  PRINTED
+  COMPLETED
+  EXCEPTION
+}
+
+enum LabelParseStatus {
+  PARSED
+  UNMATCHED
+  OCR_REQUIRED
+}
+
+enum WaveGroupType {
+  CBT
+  MIXED_CHANNEL
+  USPS_MULTI_SKU
+  USPS_MULTI_QTY
+  USPS_SINGLE
+}
+
+enum WaveGroupStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ScanAction {
+  SCAN
+  PRINT
+  OUTBOUND
+}
+
+enum ScanResult {
+  SUCCESS
+  FAILED
+  DUPLICATE
+}
+
+enum OutboundStatus {
+  COMPLETED
+  REJECTED
+}
+
+enum ExceptionType {
+  SKU_NOT_FOUND
+  SKU_NOT_IN_WAVE
+  ORDER_DATA_MISSING
+  LABEL_NOT_MATCHED
+  DUPLICATE_SCAN
+  DUPLICATE_PRINT
+  LABEL_FILE_MISSING
+  SKU_QTY_MISMATCH
+  PDF_NO_TEXT_NEEDS_OCR
+}
+
+enum ExceptionStatus {
+  OPEN
+  RESOLVED
+}
+
+enum NotificationChannel {
+  WECOM
+  INTERNAL
+}
+
+enum NotificationEventType {
+  ORDER_OUTBOUND_COMPLETED
+  WAVE_COMPLETED
+  EXCEPTION_CREATED
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum AgentTaskType {
+  DAILY_REPORT
+  RULE_OPTIMIZATION
+  EXCEPTION_ANALYSIS
+  FIELD_MAPPING_SUGGESTION
+  IMPORT_TRIGGER
+}
+
+enum AgentLogStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  SKIPPED
+}
