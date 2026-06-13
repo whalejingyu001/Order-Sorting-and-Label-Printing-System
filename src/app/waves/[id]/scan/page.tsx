@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { printLabelAction, scanSkuAction } from "@/app/actions";
 import { ScanEntryForm } from "@/components/scan-entry-form";
+import { ScanPrintCoordinator } from "@/components/scan-print-coordinator";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
 import { formatPercent } from "@/lib/utils";
@@ -61,51 +62,29 @@ export default async function WaveScanPage({
         </p>
       </Section>
 
-      <Section title="当前匹配订单" description="打印前再次确认订单和面单，避免误打。">
-        {activeOrder ? (
-          <div style={{ display: "grid", gap: 12 }}>
-            <div>订单号：{activeOrder.orderId}</div>
-            <div>渠道：{activeOrder.shippingChannel ?? "-"}</div>
-            <div>运单号：{activeOrder.trackingNumber ?? "-"}</div>
-            <div>
-              SKU：
-              {activeOrder.items
-                .map((item: (typeof activeOrder.items)[number]) => `${item.sku} x ${item.quantity}`)
-                .join(", ")}
-            </div>
-            <form action={printLabelAction} style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <input type="hidden" name="orderPk" value={activeOrder.id} />
-              <input type="hidden" name="waveGroupId" value={waveGroup.id} />
-              <input type="hidden" name="workstationId" value={workstationId} />
-              <input type="hidden" name="sku" value={activeOrder.items[0]?.sku ?? ""} />
-              <button type="submit" style={buttonStyle}>
-                打印面单
-              </button>
-            </form>
-            {activeOrder.labelFilePath ? (
-              <a
-                href={`/api/labels/${activeOrder.id}`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: "var(--accent)" }}
-              >
-                打开面单 PDF
-              </a>
-            ) : null}
-          </div>
-        ) : (
-          <p style={{ color: "var(--text-muted)" }}>扫描后匹配的订单会显示在这里。</p>
-        )}
+      <Section title="当前匹配订单" description="打印环境自检通过后，扫码成功会直接触发对应面单打印。">
+        <ScanPrintCoordinator
+          waveGroupId={waveGroup.id}
+          workstationId={workstationId}
+          printed={printed}
+          printAction={printLabelAction}
+          order={
+            activeOrder
+              ? {
+                  id: activeOrder.id,
+                  orderId: activeOrder.orderId,
+                  shippingChannel: activeOrder.shippingChannel,
+                  trackingNumber: activeOrder.trackingNumber,
+                  firstSku: activeOrder.items[0]?.sku ?? "",
+                  labelUrl: activeOrder.labelFilePath ? `/api/labels/${activeOrder.id}` : null,
+                  skuSummary: activeOrder.items
+                    .map((item: (typeof activeOrder.items)[number]) => `${item.sku} x ${item.quantity}`)
+                    .join(", ")
+                }
+              : null
+          }
+        />
       </Section>
     </div>
   );
 }
-
-const buttonStyle: React.CSSProperties = {
-  padding: "12px 16px",
-  borderRadius: 14,
-  border: "none",
-  background: "var(--accent)",
-  color: "white",
-  cursor: "pointer"
-};

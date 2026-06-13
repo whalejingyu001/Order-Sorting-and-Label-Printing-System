@@ -2,6 +2,8 @@ import { uploadBatchAction } from "@/app/actions";
 import { Section } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 
+export const dynamic = "force-dynamic";
+
 const fieldRows = [
   ["订单号", "mapOrderId", "order_id"],
   ["SKU", "mapSku", "sku"],

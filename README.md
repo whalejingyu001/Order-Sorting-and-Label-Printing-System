@@ -2,10 +2,157 @@
 
 一个基于 `Next.js + TypeScript + Prisma Client + SQLite` 的海外仓订单分拣、波次打单、异常追踪系统。
 
-当前版本坚持两个原则：
+当前这版的重点不是继续堆功能，而是先把本地前端测试入口整理清楚，让非技术人员也能直接在浏览器里跑完整流程。
 
-- 主流程必须本地可运行，不用假数据伪装完成
-- 外部能力未真实接入时，必须做清晰预留并落日志，不影响主流程稳定性
+## 最快开始
+
+如果你在 Mac 上，直接运行：
+
+```bash
+./scripts/setup-local.sh
+./scripts/start-local.sh
+```
+
+然后打开：
+
+- [http://localhost:3000](http://localhost:3000)
+- 推荐先打开 [http://localhost:3000/test-guide](http://localhost:3000/test-guide)
+
+## 已准备好的测试文件
+
+仓库里已经生成了最小测试数据：
+
+- [sample-data/sample-orders.csv](/Users/bh/Desktop/拣单出库系统/sample-data/sample-orders.csv)
+- [sample-data/sample-labels.pdf](/Users/bh/Desktop/拣单出库系统/sample-data/sample-labels.pdf)
+- [sample-data/README.txt](/Users/bh/Desktop/拣单出库系统/sample-data/README.txt)
+
+这组数据覆盖：
+
+- 一个 CBT
+- 一个 UPS 混合渠道
+- 一个 USPS 单品
+- 一个 USPS 多品
+- 一个 USPS 混合 SKU
+- 一个无法匹配的异常面单
+
+## Mac 启动方式
+
+### 方式一：一键脚本
+
+```bash
+./scripts/setup-local.sh
+./scripts/start-local.sh
+```
+
+### 方式二：手动启动
+
+```bash
+npm install
+./node_modules/.bin/prisma generate --schema ./prisma/schema.prisma
+mkdir -p /Users/bh/.codex-data/wms-order-picking-system
+sqlite3 /Users/bh/.codex-data/wms-order-picking-system/dev.db < prisma/init.sql
+npm run sample-data
+npm run dev
+```
+
+打开：
+
+- `http://localhost:3000`
+
+## Windows 启动方式
+
+Windows 没法直接运行 `.sh`，请在 PowerShell 里按下面顺序执行：
+
+```powershell
+npm install
+.\node_modules\.bin\prisma.cmd generate --schema .\prisma\schema.prisma
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.codex-data\wms-order-picking-system"
+sqlite3 "$env:USERPROFILE\.codex-data\wms-order-picking-system\dev.db" < .\prisma\init.sql
+node .\scripts\generate-sample-data.mjs
+npm run dev
+```
+
+如果你的 Windows 没有 `sqlite3`：
+
+1. 先安装 SQLite 命令行工具
+2. 或者用 DB Browser for SQLite 执行 [prisma/init.sql](/Users/bh/Desktop/拣单出库系统/prisma/init.sql)
+
+启动后浏览器打开：
+
+- `http://localhost:3000`
+
+## Windows 扫码枪测试方式
+
+系统扫描页已经按仓库常见 Windows 场景处理：
+
+- 扫码枪当作键盘输入设备
+- 输入框会持续自动聚焦
+- 扫码后回车即可触发匹配
+- 也支持手动输入 SKU 后按回车
+- 重复扫描和重复打印会被拦截并记录异常
+
+建议测试步骤：
+
+1. 上传样例数据
+2. 进入某个波次组详情
+3. 点击“开始作业”
+4. 保持输入框焦点
+5. 扫描或手动输入 SKU
+6. 确认打印面单
+7. 回到异常页和系统设置页看日志
+
+## 浏览器测试流程
+
+推荐从 [http://localhost:3000/test-guide](http://localhost:3000/test-guide) 开始。
+
+完整流程：
+
+1. 打开 `/uploads`
+2. 上传 `sample-data/sample-orders.csv`
+3. 上传 `sample-data/sample-labels.pdf`
+4. 提交后打开 `/waves`
+5. 找到对应波次组并点“查看详情”
+6. 在详情页点“开始作业”
+7. 输入或扫描 SKU
+8. 点击“打印面单”
+9. 最后检查：
+   - `/waves`
+   - `/exceptions`
+   - `/settings`
+
+## 建议测试 SKU
+
+第一次测试建议按下面几组来：
+
+- `CBT-SKU`
+- `UPS-SKU`
+- `USPS-ONE`
+- `USPS-MULTI`
+- `MIX-A`
+- `MIX-B`
+
+## 预期结果
+
+上传样例数据后，你应该看到：
+
+- Dashboard 出现新的导入批次
+- `/waves` 出现多个波次组
+- `/exceptions` 至少会有 1 条无法匹配的面单异常
+- 扫描成功后，订单进入待打印
+- 点击打印后，订单变成已完成
+- `/settings` 可以看到通知日志和 Hermes 日志入口
+
+## Dashboard 入口
+
+首页现在已经放了明显按钮：
+
+- 上传订单和面单
+- 查看波次组
+- 规则配置
+- 异常订单
+- 系统设置
+- 今日处理数据
+- 测试流程引导
 
 ## 当前已实现
 
@@ -25,6 +172,8 @@
 - 异常订单记录
 - 通知日志预留
 - Hermes 建议层预留与日志记录
+- 测试引导页
+- 一键本地启动脚本
 
 ## 当前预留但未真实对接
 
@@ -37,26 +186,6 @@
 - PostgreSQL 切换
 
 这些能力目前都做成了模块或日志落点，但不会伪装成已经完成。
-
-## 本地启动
-
-```bash
-npm install
-./node_modules/.bin/prisma generate --schema ./prisma/schema.prisma
-mkdir -p /Users/bh/.codex-data/wms-order-picking-system
-sqlite3 /Users/bh/.codex-data/wms-order-picking-system/dev.db < prisma/init.sql
-npm run dev
-```
-
-打开：
-
-- `http://localhost:3000`
-
-生产构建检查：
-
-```bash
-npm run build
-```
 
 ## 数据库初始化方式
 
@@ -87,92 +216,6 @@ sqlite3 /Users/bh/.codex-data/wms-order-picking-system/dev.db < prisma/init.sql
 - `HERMES_MODE` 当前固定建议用 `advisory`
 - Hermes 不可用时主流程仍正常运行
 
-## Windows 扫码枪使用说明
-
-扫描页按 Windows 仓库现场设计：
-
-- 扫码枪按键盘输入处理
-- 扫描输入框会持续自动聚焦
-- 支持扫码后回车直接触发
-- 支持手动输入 SKU 后回车
-- 输入框关闭自动大写纠错、自动拼写和中文干扰
-- 扫描成功会写入 `scan_logs`
-- 打印确认成功后会写入 `outbound_logs`
-- 重复扫描、重复打印会被拦截并写异常
-
-建议现场使用方式：
-
-1. Windows 电脑浏览器打开 `/waves/[id]/scan`
-2. 固定当前工作站编号
-3. 直接扫描 SKU
-4. 系统匹配订单后确认打印
-5. 打印成功即视为出库完成
-
-## 人工上传流程
-
-1. 打开 `/uploads`
-2. 填写批次名称
-3. 上传订单文件
-4. 上传面单 PDF
-5. 核对字段映射
-6. 提交后自动创建 `import_batch`
-7. 系统执行：
-   - 记录 `import_files`
-   - 解析订单
-   - 拆分 PDF 面单
-   - 逐页提取文本
-   - 匹配订单
-   - 生成波次组
-   - 记录异常、日志、通知预留
-
-## 波次分组规则说明
-
-默认五类规则仍保留：
-
-1. CBT 订单
-2. 混合渠道订单
-3. USPS 混合 SKU 订单
-4. USPS 多品订单
-5. USPS 单品订单
-
-但系统不再只靠硬编码判断，而是优先读取数据库 `wave_rules`：
-
-- 支持 `priority`
-- 支持 `enabled`
-- 支持 `condition_json`
-- 支持 `target_wave_type`
-- 支持 `target_wave_name`
-
-当前规则页：
-
-- 查看规则
-- 调整优先级
-- 启用 / 停用
-- 编辑 JSON 条件
-- 请求 Hermes 给出规则优化建议
-
-如果数据库规则缺失，系统会 fallback 到硬编码默认规则。
-
-## Hermes 可选接入说明
-
-Hermes 是领导层 / 协同层，不是主流程依赖。
-
-当前已预留：
-
-- 今日进度汇报请求
-- 规则优化建议请求
-- 异常分析建议请求
-- `agent_logs` 全量记录
-
-当前不会做的事：
-
-- 不自动修改核心订单数据
-- 不自动改规则
-- 不自动删除数据
-- 不自动完成出库
-
-Hermes 建议全部视为 suggestion，仍需人工确认后执行。
-
 ## 关键数据记录
 
 当前关键动作都会保留数据库记录：
@@ -192,12 +235,6 @@ Hermes 建议全部视为 suggestion，仍需人工确认后执行。
 - `notification_logs`
 - `agent_logs`
 
-设计原则：
-
-- 不做定时清理
-- 大文件只保存路径和 hash
-- 所有关键动作尽量可追责、可复盘
-
 ## 代码结构
 
 核心目录：
@@ -210,69 +247,3 @@ Hermes 建议全部视为 suggestion，仍需人工确认后执行。
 - [src/modules/notifications](/Users/bh/Desktop/拣单出库系统/src/modules/notifications)
 - [src/modules/agent](/Users/bh/Desktop/拣单出库系统/src/modules/agent)
 - [src/modules/operation-logs](/Users/bh/Desktop/拣单出库系统/src/modules/operation-logs)
-
-## GitHub 部署 / 协作说明
-
-推荐仓库名：
-
-- `wms-order-picking-system`
-
-当前仓库建议忽略：
-
-- `node_modules`
-- `.env`
-- 本地 SQLite 文件
-- 上传文件
-- 临时文件
-
-如果本机没有 `gh` 命令，可以用以下命令手动推送：
-
-```bash
-git init
-git add .
-git commit -m "initial runnable WMS picking and label printing system"
-git branch -M main
-git remote add origin git@github.com:<your-account>/wms-order-picking-system.git
-git push -u origin main
-```
-
-如果你使用 HTTPS：
-
-```bash
-git remote add origin https://github.com/<your-account>/wms-order-picking-system.git
-git push -u origin main
-```
-
-## 测试完整流程
-
-1. 启动系统
-2. 进入 `/uploads`
-3. 上传订单文件和 PDF
-4. 检查 Dashboard 是否出现 import batch
-5. 进入 `/waves`
-6. 打开一个波次组详情
-7. 进入扫描页 `/waves/[id]/scan`
-8. 扫描或手动输入 SKU
-9. 确认打印
-10. 到以下页面核对数据是否更新：
-    - `/waves`
-    - `/exceptions`
-    - `/settings`
-
-重点核对：
-
-- `scan_logs` 是否写入
-- `outbound_logs` 是否写入
-- `notification_logs` 是否写入
-- `operation_logs` 是否写入
-- 订单状态是否变为 `COMPLETED`
-
-## 备注
-
-- 当前实现优先保证本地可运行和真实流程留痕
-- 企微、Hermes、API 自动导入都保留了接入口，但不会伪装成已经真实接通
-- 下一阶段建议优先补：
-  - 示例测试数据
-  - 打印机接入
-  - OCR
-  - API importer

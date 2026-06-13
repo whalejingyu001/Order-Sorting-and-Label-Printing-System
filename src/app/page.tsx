@@ -28,6 +28,22 @@ export default async function DashboardPage() {
   return (
     <div style={{ display: "grid", gap: 24 }}>
       <Section title="首页 Dashboard" description="按日常仓库流程查看导入、波次、出库与异常。">
+        <div
+          style={{
+            display: "flex",
+            gap: 12,
+            flexWrap: "wrap",
+            marginBottom: 18
+          }}
+        >
+          <ActionLink href="/uploads">上传订单和面单</ActionLink>
+          <ActionLink href="/waves">查看波次组</ActionLink>
+          <ActionLink href="/rules">规则配置</ActionLink>
+          <ActionLink href="/exceptions">异常订单</ActionLink>
+          <ActionLink href="/settings">系统设置</ActionLink>
+          <ActionLink href="/#today-data">今日处理数据</ActionLink>
+          <ActionLink href="/test-guide">测试流程引导</ActionLink>
+        </div>
         <Grid>
           <StatCard label="今日导入批次" value={importBatches.length} />
           <StatCard label="总订单数" value={ordersCount} />
@@ -75,7 +91,11 @@ export default async function DashboardPage() {
         </div>
       </Section>
 
-      <Section title="最近导入批次" description="人工上传也统一沉淀为 import batch，便于后续扩展 API/Hermes 自动导入。">
+      <Section
+        title="今日处理数据"
+        description="人工上传也统一沉淀为 import batch，便于后续扩展 API/Hermes 自动导入。"
+      >
+        <div id="today-data" />
         <DataTable
           headers={["批次名", "来源", "状态", "订单数", "面单数", "匹配数", "未匹配面单"]}
           rows={importBatches.map((batch: (typeof importBatches)[number]) => [

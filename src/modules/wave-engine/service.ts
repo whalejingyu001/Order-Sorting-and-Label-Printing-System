@@ -7,7 +7,13 @@ import { resolveWaveRuleTarget } from "../wave-rules/service";
 export async function rebuildWaveGroups(batchId: string, importBatchId?: string | null) {
   const orders = await prisma.order.findMany({
     where: { batchId },
-    include: { items: true }
+    include: {
+      items: true,
+      labels: {
+        orderBy: { createdAt: "desc" },
+        take: 1
+      }
+    }
   });
 
   for (const type of Object.keys(WAVE_GROUP_DEFINITIONS) as WaveGroupType[]) {
@@ -40,11 +46,24 @@ export async function rebuildWaveGroups(batchId: string, importBatchId?: string 
   }
 
   for (const order of orders) {
+    if (order.status === OrderStatus.EXCEPTION) {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          waveGroupId: null
+        }
+      });
+      continue;
+    }
+
+    const linkedLabel = order.labels[0];
+    const effectiveShippingChannel = linkedLabel?.shippingChannel ?? order.shippingChannel;
+    const effectiveIsCbt = linkedLabel?.hasCbt ?? order.isCbt;
     const skuKinds = new Set(order.items.map((item) => item.sku)).size;
     const totalQuantity = order.items.reduce((sum, item) => sum + item.quantity, 0);
     const target = await resolveWaveRuleTarget({
-      shippingChannel: order.shippingChannel,
-      isCbt: order.isCbt,
+      shippingChannel: effectiveShippingChannel,
+      isCbt: effectiveIsCbt,
       skuKinds,
       totalQuantity
     });
@@ -56,7 +75,9 @@ export async function rebuildWaveGroups(batchId: string, importBatchId?: string 
     await prisma.order.update({
       where: { id: order.id },
       data: {
-        waveGroupId: waveGroup.id
+        waveGroupId: waveGroup.id,
+        shippingChannel: effectiveShippingChannel,
+        isCbt: effectiveIsCbt
       }
     });
 

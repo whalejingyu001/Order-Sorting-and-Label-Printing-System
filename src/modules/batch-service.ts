@@ -1,9 +1,9 @@
 import path from "node:path";
 import { LabelParseStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { normalizeToken } from "@/lib/utils";
+import { normalizeToken, normalizeTrackingNumber } from "@/lib/utils";
 import { createException } from "./exception-engine/service";
-import { parseLabelPages } from "./label-parser";
+import { detectShippingChannelByTrackingNumber, parseLabelPages } from "./label-parser";
 import { parseOrderFile } from "./order-importer/parser";
 import { OrderFieldMapping } from "./order-importer/types";
 import { prepareManualImportBatch } from "./imports/manual-upload-importer";
@@ -17,6 +17,75 @@ type ProcessBatchInput = {
   labelFile: File;
   mapping: OrderFieldMapping;
 };
+
+function matchOrderByLabelPage(
+  orders: Array<{
+    id: string;
+    orderId: string;
+    trackingNumber: string | null;
+    shippingChannel: string | null;
+  }>,
+  page: {
+    trackingNumber?: string;
+    shippingChannel?: string;
+  }
+) {
+  const normalizedTracking = page.trackingNumber ? normalizeTrackingNumber(page.trackingNumber) : "";
+  if (!normalizedTracking) {
+    return null;
+  }
+
+  const exactMatch = orders.find((order) => normalizeTrackingNumber(order.trackingNumber) === normalizedTracking);
+  if (exactMatch) {
+    return exactMatch;
+  }
+
+  const pageChannel = page.shippingChannel ? normalizeToken(page.shippingChannel) : "";
+
+  const prefixMatches = orders.filter((order) => {
+    const orderTracking = normalizeTrackingNumber(order.trackingNumber);
+    if (!orderTracking || !orderTracking.startsWith(normalizedTracking)) {
+      return false;
+    }
+
+    if (!pageChannel) {
+      return true;
+    }
+
+    const effectiveOrderChannel = normalizeToken(
+      detectShippingChannelByTrackingNumber(orderTracking) ?? order.shippingChannel
+    );
+
+    return !effectiveOrderChannel || effectiveOrderChannel === pageChannel;
+  });
+
+  if (prefixMatches.length === 1) {
+    return prefixMatches[0];
+  }
+
+  const suffixTrimmedMatches = orders.filter((order) => {
+    const orderTracking = normalizeTrackingNumber(order.trackingNumber);
+    if (!orderTracking || normalizedTracking.length >= orderTracking.length) {
+      return false;
+    }
+
+    const sameChannel =
+      !pageChannel ||
+      normalizeToken(detectShippingChannelByTrackingNumber(orderTracking) ?? order.shippingChannel) === pageChannel;
+
+    if (!sameChannel) {
+      return false;
+    }
+
+    return orderTracking.startsWith(normalizedTracking) && orderTracking.length - normalizedTracking.length <= 2;
+  });
+
+  if (suffixTrimmedMatches.length === 1) {
+    return suffixTrimmedMatches[0];
+  }
+
+  return null;
+}
 
 export async function processUploadBatch(input: ProcessBatchInput) {
   const prepared = await prepareManualImportBatch(input);
@@ -35,7 +104,20 @@ export async function processUploadBatch(input: ProcessBatchInput) {
   });
 
   try {
-    const parsedOrders = await parseOrderFile(files.order.bytes, input.orderFile.name, input.mapping);
+    const parsedOrderFile = await parseOrderFile(files.order.bytes, input.orderFile.name, input.mapping);
+    const parsedOrders = parsedOrderFile.rows;
+
+    await logOperation({
+      action: "order_file.parsed",
+      entityType: "upload_batch",
+      entityId: uploadBatch.id,
+      importBatchId: importBatch.id,
+      detailJson: {
+        template: parsedOrderFile.template,
+        sheetName: parsedOrderFile.sheetName,
+        rowCount: parsedOrders.length
+      }
+    });
 
     const groupedOrders = new Map<
       string,
@@ -71,7 +153,7 @@ export async function processUploadBatch(input: ProcessBatchInput) {
           importBatchId: importBatch.id,
           orderId: item.orderId,
           shippingChannel: item.shippingChannel,
-          trackingNumber: item.trackingNumber ? normalizeToken(item.trackingNumber) : null,
+          trackingNumber: item.trackingNumber ? normalizeTrackingNumber(item.trackingNumber) : null,
           labelId: item.labelId ? normalizeToken(item.labelId) : null,
           items: {
             create: item.items.map((orderItem) => ({
@@ -103,28 +185,24 @@ export async function processUploadBatch(input: ProcessBatchInput) {
     });
 
     for (const page of parsedLabelPages) {
-      const matchedOrder = orders.find((order) => {
-        const trackingMatch =
-          page.trackingNumber && order.trackingNumber === normalizeToken(page.trackingNumber);
-        const labelMatch = page.labelId && order.labelId === normalizeToken(page.labelId);
-        const orderIdMatch = page.orderId && normalizeToken(order.orderId) === normalizeToken(page.orderId);
-        return Boolean(trackingMatch || labelMatch || orderIdMatch);
-      });
+      const matchedOrder = matchOrderByLabelPage(orders, page);
 
       const label = await prisma.label.create({
         data: {
           batchId: uploadBatch.id,
           importBatchId: importBatch.id,
           orderPk: matchedOrder?.id,
+          labelTemplateId: page.labelTemplateId ?? null,
           trackingNumber: page.trackingNumber ? normalizeToken(page.trackingNumber) : null,
-          labelId: page.labelId ? normalizeToken(page.labelId) : null,
+          labelId: null,
           filePath: page.filePath,
           fileHash: page.fileHash,
           pageNumber: page.pageNumber,
           rawText: page.rawText,
           hasCbt: page.hasCbt,
           shippingChannel: page.shippingChannel,
-          parseStatus: page.parseStatus as LabelParseStatus
+          parseStatus: page.parseStatus as LabelParseStatus,
+          recognitionMethod: page.recognitionMethod
         }
       });
 
@@ -136,7 +214,9 @@ export async function processUploadBatch(input: ProcessBatchInput) {
         detailJson: {
           pageNumber: page.pageNumber,
           hasCbt: page.hasCbt,
-          shippingChannel: page.shippingChannel
+          shippingChannel: page.shippingChannel,
+          templateCode: page.templateCode,
+          recognitionMethod: page.recognitionMethod
         }
       });
 
@@ -152,6 +232,29 @@ export async function processUploadBatch(input: ProcessBatchInput) {
         continue;
       }
 
+      if (page.parseStatus === "UNMATCHED") {
+        await prisma.label.update({
+          where: { id: label.id },
+          data: { parseStatus: "UNMATCHED" }
+        });
+
+        await createException({
+          batchId: uploadBatch.id,
+          importBatchId: importBatch.id,
+          labelPk: label.id,
+          type: "LABEL_NOT_MATCHED",
+          message: `第 ${page.pageNumber} 页面单过滤后没有可用字段。`,
+          contextJson: {
+            pageNumber: page.pageNumber,
+            filteredText: page.rawText,
+            templateCode: page.templateCode,
+            recognitionMethod: page.recognitionMethod,
+            hermesMessage: page.hermesMessage
+          } as Prisma.InputJsonValue
+        });
+        continue;
+      }
+
       if (!matchedOrder) {
         await prisma.label.update({
           where: { id: label.id },
@@ -163,12 +266,15 @@ export async function processUploadBatch(input: ProcessBatchInput) {
           importBatchId: importBatch.id,
           labelPk: label.id,
           type: "LABEL_NOT_MATCHED",
-          message: `第 ${page.pageNumber} 页面单无法关联订单。`,
+          message: `第 ${page.pageNumber} 页面单已识别，但当前批次没有对应订单。`,
           contextJson: {
             pageNumber: page.pageNumber,
             trackingNumber: page.trackingNumber,
-            labelId: page.labelId,
-            orderId: page.orderId
+            shippingChannel: page.shippingChannel,
+            hasCbt: page.hasCbt,
+            templateCode: page.templateCode,
+            recognitionMethod: page.recognitionMethod,
+            hermesMessage: page.hermesMessage
           } as Prisma.InputJsonValue
         });
         continue;

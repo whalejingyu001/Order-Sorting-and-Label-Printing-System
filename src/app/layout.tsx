@@ -12,6 +12,7 @@ const navItems = [
   { href: "/uploads", label: "文件上传" },
   { href: "/waves", label: "波次组" },
   { href: "/rules", label: "规则配置" },
+  { href: "/label-templates", label: "面单模板" },
   { href: "/exceptions", label: "异常订单" },
   { href: "/settings", label: "系统设置" }
 ];

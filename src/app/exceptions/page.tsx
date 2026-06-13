@@ -1,4 +1,9 @@
-import { requestHermesExceptionAnalysisAction } from "@/app/actions";
+import {
+  clearExceptionDataAction,
+  requestHermesExceptionAnalysisAction,
+  resolveExceptionAction
+} from "@/app/actions";
+import { ExceptionLabelPreview } from "@/app/exceptions/exception-label-preview";
 import { DataTable, Section, StatusPill } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
@@ -16,20 +21,66 @@ export default async function ExceptionsPage() {
 
   return (
     <Section title="异常订单页" description="异常不会阻塞整体流程，但会被完整记录并支持后续人工处理与 Hermes 分析。">
-      <form action={requestHermesExceptionAnalysisAction} style={{ marginBottom: 18 }}>
-        <button type="submit" style={buttonStyle}>
-          请求 Hermes 分析异常
-        </button>
-      </form>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
+        <form action={requestHermesExceptionAnalysisAction}>
+          <button type="submit" style={buttonStyle}>
+            请求 Hermes 分析异常
+          </button>
+        </form>
+        <form action={clearExceptionDataAction}>
+          <button type="submit" style={dangerButtonStyle}>
+            清空异常数据
+          </button>
+        </form>
+      </div>
 
       <DataTable
-        headers={["异常原因", "状态", "订单信息", "SKU / 面单", "异常说明", "时间"]}
+        headers={["异常原因", "状态", "订单信息", "SKU / 面单", "面单预览", "异常说明", "人工处理", "时间"]}
         rows={exceptions.map((item: (typeof exceptions)[number]) => [
           item.type,
           <StatusPill key={`${item.id}-status`}>{item.status}</StatusPill>,
           item.order?.orderId ?? "-",
-          item.label?.trackingNumber ?? item.label?.labelId ?? "-",
+          <div key={`${item.id}-label`}>
+            <div>{item.label?.trackingNumber ?? item.label?.labelId ?? "-"}</div>
+            <div style={{ marginTop: 4, color: "var(--text-muted)", fontSize: 13 }}>
+              {item.label?.shippingChannel ?? "-"} / {item.label?.hasCbt ? "CBT" : "非 CBT"}
+            </div>
+          </div>,
+          <ExceptionLabelPreview
+            key={`${item.id}-preview`}
+            exceptionId={item.id}
+            hasPreview={Boolean(item.label?.filePath ?? item.order?.labelFilePath)}
+          />,
           item.message,
+          <form key={`${item.id}-resolve`} action={resolveExceptionAction} style={formStyle}>
+            <input type="hidden" name="exceptionId" value={item.id} />
+            <input
+              name="manualOrderId"
+              placeholder="手动订单号"
+              defaultValue={item.order?.orderId ?? ""}
+              style={inputStyle}
+            />
+            <input
+              name="trackingNumber"
+              placeholder="追踪单号"
+              defaultValue={item.label?.trackingNumber ?? ""}
+              style={inputStyle}
+            />
+            <input
+              name="shippingChannel"
+              placeholder="渠道"
+              defaultValue={item.label?.shippingChannel ?? ""}
+              style={inputStyle}
+            />
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+              <input name="hasCbt" type="checkbox" defaultChecked={item.label?.hasCbt ?? false} />
+              标记为 CBT
+            </label>
+            <input name="note" placeholder="处理备注" style={inputStyle} />
+            <button type="submit" style={buttonStyle}>
+              保存并重试
+            </button>
+          </form>,
           item.createdAt.toLocaleString("zh-CN", { hour12: false })
         ])}
       />
@@ -44,4 +95,23 @@ const buttonStyle: React.CSSProperties = {
   background: "var(--accent)",
   color: "white",
   cursor: "pointer"
+};
+
+const dangerButtonStyle: React.CSSProperties = {
+  ...buttonStyle,
+  background: "var(--danger)"
+};
+
+const formStyle: React.CSSProperties = {
+  display: "grid",
+  gap: 8,
+  minWidth: 220
+};
+
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  padding: "8px 10px",
+  borderRadius: 10,
+  border: "1px solid var(--border)",
+  background: "white"
 };

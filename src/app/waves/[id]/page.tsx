@@ -1,15 +1,20 @@
+import { returnOrderToExceptionAction } from "@/app/actions";
 import { notFound } from "next/navigation";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
-import { ActionLink, DataTable, ProgressText, Section } from "@/components/ui";
+import { ActionAnchor, ActionLink, DataTable, ProgressText, Section } from "@/components/ui";
 
 export default async function WaveDetailPage({
-  params
+  params,
+  searchParams
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await ensureSystemBootstrap();
   const { id } = await params;
+  const resolvedSearchParams = await searchParams;
+  const resolved = resolvedSearchParams.resolved === "1";
   const waveGroup = await prisma.waveGroup.findUnique({
     where: { id },
     include: {
@@ -33,15 +38,28 @@ export default async function WaveDetailPage({
       skuSummary.set(item.sku, current);
     }
   }
+  const exportableLabelCount = waveGroup.orders.filter((order) => Boolean(order.labelFilePath)).length;
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
       <Section title={waveGroup.name} description="订单列表、拣货单和 SKU 汇总。">
+        {resolved ? (
+          <p style={{ color: "var(--success)", marginBottom: 12 }}>
+            异常订单已人工处理并回流到当前波次组。
+          </p>
+        ) : null}
         <p style={{ color: "var(--text-muted)" }}>
           当前进度 <ProgressText completed={waveGroup.completedOrders} total={waveGroup.totalOrders} />
         </p>
         <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
           <ActionLink href={`/waves/${waveGroup.id}/scan`}>开始作业</ActionLink>
+          <ActionAnchor
+            href={`/api/waves/${waveGroup.id}/labels`}
+            disabled={exportableLabelCount === 0}
+            title={exportableLabelCount === 0 ? "当前波次组暂无已匹配面单可导出" : undefined}
+          >
+            导出当前波次面单
+          </ActionAnchor>
         </div>
       </Section>
 
@@ -60,7 +78,7 @@ export default async function WaveDetailPage({
 
       <Section title="波次组订单列表" description="用于人工核对订单与面单关联状态。">
         <DataTable
-          headers={["订单号", "渠道", "状态", "运单号", "面单页", "SKU 明细"]}
+          headers={["订单号", "渠道", "状态", "运单号", "面单页", "SKU 明细", "操作"]}
           rows={waveGroup.orders.map((order: (typeof waveGroup.orders)[number]) => [
             order.orderId,
             order.shippingChannel ?? "-",
@@ -69,10 +87,26 @@ export default async function WaveDetailPage({
             order.labelPageNumber ?? "-",
             order.items
               .map((item: (typeof order.items)[number]) => `${item.sku} x ${item.quantity}`)
-              .join(", ")
+              .join(", "),
+            <form key={`${order.id}-return-exception`} action={returnOrderToExceptionAction}>
+              <input type="hidden" name="orderPk" value={order.id} />
+              <input type="hidden" name="note" value="人工从波次组退回异常池" />
+              <button type="submit" style={returnButtonStyle}>
+                返回异常订单
+              </button>
+            </form>
           ])}
         />
       </Section>
     </div>
   );
 }
+
+const returnButtonStyle: React.CSSProperties = {
+  padding: "10px 14px",
+  borderRadius: 14,
+  border: "1px solid var(--border)",
+  background: "var(--surface-muted)",
+  color: "var(--text)",
+  cursor: "pointer"
+};

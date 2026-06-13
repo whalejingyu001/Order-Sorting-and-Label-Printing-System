@@ -6,7 +6,10 @@ import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { confirmPrint, handleSkuScan } from "@/modules/scan-engine/service";
 import { requestHermesSuggestion } from "@/modules/agent/agent-orchestrator";
 import { processUploadBatch } from "@/modules/batch-service";
+import { resolveExceptionManually, returnOrderToException } from "@/modules/exception-engine/service";
+import { createLabelTemplate, updateLabelTemplate } from "@/modules/label-templates/service";
 import { updateWaveRule } from "@/modules/wave-rules/service";
+import { prisma } from "@/lib/prisma";
 
 export async function uploadBatchAction(formData: FormData) {
   await ensureSystemBootstrap();
@@ -117,4 +120,117 @@ export async function requestHermesExceptionAnalysisAction() {
   });
   revalidatePath("/exceptions");
   revalidatePath("/settings");
+}
+
+export async function createLabelTemplateAction(formData: FormData) {
+  await ensureSystemBootstrap();
+  const sampleFile = formData.get("sampleFile");
+
+  await createLabelTemplate({
+    name: String(formData.get("name") || "").trim(),
+    code: String(formData.get("code") || "").trim(),
+    priority: Number(formData.get("priority") || 100),
+    enabled: String(formData.get("enabled") || "") === "on",
+    carrier: String(formData.get("carrier") || "").trim(),
+    fixedChannel: String(formData.get("fixedChannel") || "").trim(),
+    matchKeywordsText: String(formData.get("matchKeywordsText") || ""),
+    trackingPatternsText: String(formData.get("trackingPatternsText") || ""),
+    cbtKeywordsText: String(formData.get("cbtKeywordsText") || ""),
+    sampleFile: sampleFile instanceof File ? sampleFile : null,
+    samplePageNumber: Number(formData.get("samplePageNumber") || 1),
+    trackingRegionJson: String(formData.get("trackingRegionJson") || ""),
+    channelRegionJson: String(formData.get("channelRegionJson") || ""),
+    cbtRegionJson: String(formData.get("cbtRegionJson") || "")
+  });
+
+  revalidatePath("/label-templates");
+}
+
+export async function updateLabelTemplateAction(formData: FormData) {
+  await ensureSystemBootstrap();
+  const sampleFile = formData.get("sampleFile");
+
+  await updateLabelTemplate({
+    id: String(formData.get("id") || ""),
+    name: String(formData.get("name") || "").trim(),
+    priority: Number(formData.get("priority") || 100),
+    enabled: String(formData.get("enabled") || "") === "on",
+    carrier: String(formData.get("carrier") || "").trim(),
+    fixedChannel: String(formData.get("fixedChannel") || "").trim(),
+    matchKeywordsText: String(formData.get("matchKeywordsText") || ""),
+    trackingPatternsText: String(formData.get("trackingPatternsText") || ""),
+    cbtKeywordsText: String(formData.get("cbtKeywordsText") || ""),
+    sampleFile: sampleFile instanceof File ? sampleFile : null,
+    samplePageNumber: Number(formData.get("samplePageNumber") || 1),
+    trackingRegionJson: String(formData.get("trackingRegionJson") || ""),
+    channelRegionJson: String(formData.get("channelRegionJson") || ""),
+    cbtRegionJson: String(formData.get("cbtRegionJson") || "")
+  });
+
+  revalidatePath("/label-templates");
+}
+
+export async function resolveExceptionAction(formData: FormData) {
+  await ensureSystemBootstrap();
+
+  const result = await resolveExceptionManually({
+    exceptionId: String(formData.get("exceptionId") || ""),
+    manualOrderId: String(formData.get("manualOrderId") || "").trim(),
+    trackingNumber: String(formData.get("trackingNumber") || "").trim(),
+    shippingChannel: String(formData.get("shippingChannel") || "").trim(),
+    hasCbt: String(formData.get("hasCbt") || "") === "on",
+    note: String(formData.get("note") || "").trim()
+  });
+
+  revalidatePath("/exceptions");
+  revalidatePath("/waves");
+  revalidatePath("/");
+
+  if (result.resolved && result.waveGroupId) {
+    redirect(`/waves/${result.waveGroupId}?resolved=1`);
+  }
+
+  redirect("/exceptions?resolved=0");
+}
+
+export async function clearWaveDataAction() {
+  await ensureSystemBootstrap();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.scanLog.deleteMany();
+    await tx.outboundLog.deleteMany();
+    await tx.order.updateMany({
+      data: {
+        waveGroupId: null,
+        status: "PENDING"
+      }
+    });
+    await tx.waveGroup.deleteMany();
+  });
+
+  revalidatePath("/waves");
+  revalidatePath("/");
+}
+
+export async function clearExceptionDataAction() {
+  await ensureSystemBootstrap();
+
+  await prisma.exception.deleteMany();
+
+  revalidatePath("/exceptions");
+  revalidatePath("/");
+}
+
+export async function returnOrderToExceptionAction(formData: FormData) {
+  await ensureSystemBootstrap();
+
+  await returnOrderToException({
+    orderPk: String(formData.get("orderPk") || ""),
+    note: String(formData.get("note") || "").trim()
+  });
+
+  revalidatePath("/waves");
+  revalidatePath("/exceptions");
+  revalidatePath("/");
+  redirect("/exceptions");
 }

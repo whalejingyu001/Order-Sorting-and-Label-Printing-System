@@ -20,8 +20,30 @@ export function safeTrim(value: unknown) {
   return value.trim();
 }
 
+export function normalizeVisualLatinText(value?: string | null) {
+  return safeTrim(value)
+    .replace(/[\u0410\u0430]/g, "A")
+    .replace(/[\u0412\u0432]/g, "B")
+    .replace(/[\u0421\u0441]/g, "C")
+    .replace(/[\u0415\u0435]/g, "E")
+    .replace(/[\u041D\u043D]/g, "H")
+    .replace(/[\u041A\u043A]/g, "K")
+    .replace(/[\u041C\u043C]/g, "M")
+    .replace(/[\u041E\u043E]/g, "O")
+    .replace(/[\u0420\u0440]/g, "P")
+    .replace(/[\u0422\u0442]/g, "T")
+    .replace(/[\u0425\u0445]/g, "X")
+    .replace(/[\u0423\u0443]/g, "Y");
+}
+
 export function normalizeToken(value?: string | null) {
-  return safeTrim(value).replace(/\s+/g, "").toUpperCase();
+  return normalizeVisualLatinText(value).replace(/\s+/g, "").toUpperCase();
+}
+
+export function normalizeTrackingNumber(value?: string | null) {
+  return normalizeToken(value)
+    .replace(/\/\d+$/, "")
+    .replace(/[^A-Z0-9]/g, "");
 }
 
 export function buildFileHash(buffer: Buffer) {

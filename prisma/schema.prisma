@@ -133,6 +133,7 @@ model Label {
   batchId         String
   importBatchId   String?
   orderPk         String?
+  labelTemplateId String?
   trackingNumber  String?
   labelId         String?
   filePath        String
@@ -142,12 +143,36 @@ model Label {
   hasCbt          Boolean          @default(false)
   shippingChannel String?
   parseStatus     LabelParseStatus @default(PARSED)
+  recognitionMethod LabelRecognitionMethod @default(TEXT)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   batch           UploadBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
   importBatch     ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   order           Order?           @relation(fields: [orderPk], references: [id], onDelete: SetNull)
+  labelTemplate   LabelTemplate?   @relation(fields: [labelTemplateId], references: [id], onDelete: SetNull)
   exceptions      Exception[]
+}
+
+model LabelTemplate {
+  id               String   @id @default(cuid())
+  name             String
+  code             String   @unique
+  enabled          Boolean  @default(true)
+  priority         Int      @default(100)
+  carrier          String?
+  fixedChannel     String?
+  sampleFileName   String?
+  sampleFilePath   String?
+  samplePageNumber Int      @default(1)
+  matchKeywords    Json?
+  trackingPatterns Json?
+  cbtKeywords      Json?
+  trackingRegion   Json?
+  channelRegion    Json?
+  cbtRegion        Json?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  labels           Label[]
 }
 
 model WaveGroup {
@@ -321,6 +346,15 @@ enum LabelParseStatus {
   PARSED
   UNMATCHED
   OCR_REQUIRED
+}
+
+enum LabelRecognitionMethod {
+  TEXT
+  TEMPLATE
+  OCR
+  OCR_TEMPLATE
+  HERMES
+  MANUAL
 }
 
 enum WaveGroupType {

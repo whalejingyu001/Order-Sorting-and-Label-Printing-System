@@ -15,3 +15,9 @@ export type ParsedOrderRow = {
   labelId?: string;
   shippingChannel?: string;
 };
+
+export type ParsedOrderFileResult = {
+  rows: ParsedOrderRow[];
+  template: "generic" | "wms-outbound-export";
+  sheetName?: string;
+};

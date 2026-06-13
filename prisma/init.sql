@@ -8,6 +8,7 @@ DROP TABLE IF EXISTS "WaveRule";
 DROP TABLE IF EXISTS "Order";
 DROP TABLE IF EXISTS "OrderItem";
 DROP TABLE IF EXISTS "Label";
+DROP TABLE IF EXISTS "LabelTemplate";
 DROP TABLE IF EXISTS "WaveGroup";
 DROP TABLE IF EXISTS "ScanLog";
 DROP TABLE IF EXISTS "OutboundLog";
@@ -67,8 +68,8 @@ CREATE TABLE "ImportJob" (
   "batchId" TEXT,
   "type" TEXT NOT NULL,
   "status" TEXT NOT NULL DEFAULT 'PENDING',
-  "configJson" JSON,
-  "resultSummary" JSON,
+  "configJson" TEXT,
+  "resultSummary" TEXT,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" DATETIME NOT NULL,
   FOREIGN KEY ("batchId") REFERENCES "ImportBatch" ("id") ON DELETE SET NULL ON UPDATE CASCADE
@@ -80,7 +81,7 @@ CREATE TABLE "WaveRule" (
   "code" TEXT NOT NULL UNIQUE,
   "priority" INTEGER NOT NULL,
   "enabled" BOOLEAN NOT NULL DEFAULT 1,
-  "conditionJson" JSON NOT NULL,
+  "conditionJson" TEXT NOT NULL,
   "targetWaveType" TEXT NOT NULL,
   "targetWaveName" TEXT NOT NULL,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -138,11 +139,33 @@ CREATE TABLE "OrderItem" (
   FOREIGN KEY ("orderPk") REFERENCES "Order" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
+CREATE TABLE "LabelTemplate" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "name" TEXT NOT NULL,
+  "code" TEXT NOT NULL UNIQUE,
+  "enabled" BOOLEAN NOT NULL DEFAULT 1,
+  "priority" INTEGER NOT NULL DEFAULT 100,
+  "carrier" TEXT,
+  "fixedChannel" TEXT,
+  "sampleFileName" TEXT,
+  "sampleFilePath" TEXT,
+  "samplePageNumber" INTEGER NOT NULL DEFAULT 1,
+  "matchKeywords" TEXT,
+  "trackingPatterns" TEXT,
+  "cbtKeywords" TEXT,
+  "trackingRegion" TEXT,
+  "channelRegion" TEXT,
+  "cbtRegion" TEXT,
+  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" DATETIME NOT NULL
+);
+
 CREATE TABLE "Label" (
   "id" TEXT PRIMARY KEY NOT NULL,
   "batchId" TEXT NOT NULL,
   "importBatchId" TEXT,
   "orderPk" TEXT,
+  "labelTemplateId" TEXT,
   "trackingNumber" TEXT,
   "labelId" TEXT,
   "filePath" TEXT NOT NULL,
@@ -152,11 +175,13 @@ CREATE TABLE "Label" (
   "hasCbt" BOOLEAN NOT NULL DEFAULT 0,
   "shippingChannel" TEXT,
   "parseStatus" TEXT NOT NULL DEFAULT 'PARSED',
+  "recognitionMethod" TEXT NOT NULL DEFAULT 'TEXT',
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" DATETIME NOT NULL,
   FOREIGN KEY ("batchId") REFERENCES "UploadBatch" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
   FOREIGN KEY ("importBatchId") REFERENCES "ImportBatch" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
-  FOREIGN KEY ("orderPk") REFERENCES "Order" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+  FOREIGN KEY ("orderPk") REFERENCES "Order" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+  FOREIGN KEY ("labelTemplateId") REFERENCES "LabelTemplate" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 CREATE TABLE "ScanLog" (
@@ -199,7 +224,7 @@ CREATE TABLE "Exception" (
   "type" TEXT NOT NULL,
   "message" TEXT NOT NULL,
   "status" TEXT NOT NULL DEFAULT 'OPEN',
-  "contextJson" JSON,
+  "contextJson" TEXT,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" DATETIME NOT NULL,
   FOREIGN KEY ("batchId") REFERENCES "UploadBatch" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
@@ -215,7 +240,7 @@ CREATE TABLE "OperationLog" (
   "entityId" TEXT NOT NULL,
   "importBatchId" TEXT,
   "operatorId" TEXT,
-  "detailJson" JSON,
+  "detailJson" TEXT,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY ("importBatchId") REFERENCES "ImportBatch" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
@@ -225,9 +250,9 @@ CREATE TABLE "NotificationLog" (
   "channel" TEXT NOT NULL,
   "eventType" TEXT NOT NULL,
   "relatedOrderPk" TEXT,
-  "payloadJson" JSON,
+  "payloadJson" TEXT,
   "status" TEXT NOT NULL DEFAULT 'PENDING',
-  "responseJson" JSON,
+  "responseJson" TEXT,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY ("relatedOrderPk") REFERENCES "Order" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
@@ -237,8 +262,8 @@ CREATE TABLE "AgentLog" (
   "taskType" TEXT NOT NULL,
   "action" TEXT NOT NULL,
   "status" TEXT NOT NULL DEFAULT 'PENDING',
-  "requestJson" JSON,
-  "responseJson" JSON,
+  "requestJson" TEXT,
+  "responseJson" TEXT,
   "message" TEXT,
   "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

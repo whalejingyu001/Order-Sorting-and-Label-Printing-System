@@ -165,6 +165,37 @@ export function ActionLink({ href, children }: { href: string; children: React.R
   );
 }
 
+export function ActionAnchor({
+  href,
+  children,
+  disabled = false,
+  title
+}: {
+  href: string;
+  children: React.ReactNode;
+  disabled?: boolean;
+  title?: string;
+}) {
+  const style: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "10px 14px",
+    borderRadius: 14,
+    background: disabled ? "var(--surface-muted)" : "var(--accent)",
+    color: disabled ? "var(--text-muted)" : "white",
+    border: disabled ? "1px solid var(--border)" : "none",
+    cursor: disabled ? "not-allowed" : "pointer",
+    pointerEvents: disabled ? "none" : "auto"
+  };
+
+  return (
+    <a href={disabled ? undefined : href} style={style} title={title}>
+      {children}
+    </a>
+  );
+}
+
 export function ProgressText({
   completed,
   total
