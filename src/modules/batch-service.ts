@@ -147,13 +147,16 @@ export async function processUploadBatch(input: ProcessBatchInput) {
     }
 
     for (const item of groupedOrders.values()) {
+      const normalizedTrackingNumber = item.trackingNumber ? normalizeTrackingNumber(item.trackingNumber) : null;
+      const inferredShippingChannel = detectShippingChannelByTrackingNumber(normalizedTrackingNumber);
+
       const order = await prisma.order.create({
         data: {
           batchId: uploadBatch.id,
           importBatchId: importBatch.id,
           orderId: item.orderId,
-          shippingChannel: item.shippingChannel,
-          trackingNumber: item.trackingNumber ? normalizeTrackingNumber(item.trackingNumber) : null,
+          shippingChannel: inferredShippingChannel ?? item.shippingChannel,
+          trackingNumber: normalizedTrackingNumber,
           labelId: item.labelId ? normalizeToken(item.labelId) : null,
           items: {
             create: item.items.map((orderItem) => ({

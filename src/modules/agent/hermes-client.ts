@@ -3,12 +3,23 @@ const HERMES_BASE_URL = process.env.HERMES_BASE_URL;
 const HERMES_API_KEY = process.env.HERMES_API_KEY;
 const HERMES_MODE = process.env.HERMES_MODE ?? "advisory";
 
+function normalizeBaseUrl(value?: string) {
+  const normalized = value?.trim();
+  if (!normalized) {
+    return "";
+  }
+
+  return normalized.replace(/\/+$/, "");
+}
+
 export function getHermesConnectionStatus() {
+  const baseUrl = normalizeBaseUrl(HERMES_BASE_URL);
+
   return {
     enabled: HERMES_ENABLED,
-    baseUrl: HERMES_BASE_URL ?? "",
+    baseUrl,
     mode: HERMES_MODE,
-    configured: Boolean(HERMES_BASE_URL)
+    configured: Boolean(baseUrl)
   };
 }
 
@@ -16,7 +27,9 @@ export async function requestHermes(input: {
   task: string;
   payload: unknown;
 }) {
-  if (!HERMES_ENABLED || !HERMES_BASE_URL) {
+  const baseUrl = normalizeBaseUrl(HERMES_BASE_URL);
+
+  if (!HERMES_ENABLED || !baseUrl) {
     return {
       ok: false,
       skipped: true,
@@ -24,7 +37,7 @@ export async function requestHermes(input: {
     };
   }
 
-  const response = await fetch(`${HERMES_BASE_URL}/tasks`, {
+  const response = await fetch(`${baseUrl}/tasks`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

@@ -3,6 +3,8 @@ import { Grid, ProgressText, Section, StatCard, ActionLink, DataTable } from "@/
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 export default async function DashboardPage() {
   await ensureSystemBootstrap();
 

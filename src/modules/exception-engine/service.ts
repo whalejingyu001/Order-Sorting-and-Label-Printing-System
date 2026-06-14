@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logOperation } from "../operation-logs/service";
 import { dispatchNotification } from "../notifications/notification-service";
 import { rebuildWaveGroups } from "../wave-engine/service";
+import { requestHermesSuggestion } from "../agent/agent-orchestrator";
 
 type CreateExceptionInput = {
   batchId: string;
@@ -56,7 +57,6 @@ export async function createException(input: CreateExceptionInput) {
 
 type ResolveExceptionInput = {
   exceptionId: string;
-  manualOrderId?: string;
   trackingNumber?: string;
   shippingChannel?: string;
   hasCbt: boolean;
@@ -69,6 +69,201 @@ function toContextRecord(value: Prisma.JsonValue | null | undefined) {
   }
 
   return value as Record<string, Prisma.JsonValue>;
+}
+
+function toNullableString(value: unknown) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const normalized = value.trim();
+  return normalized ? normalized : null;
+}
+
+function toStringArray(value: unknown) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter(Boolean);
+}
+
+function summarizeHermesExceptionResponse(responseText: string) {
+  const normalizedText = responseText.trim();
+  if (!normalizedText) {
+    return {
+      format: "empty",
+      summary: null,
+      rootCause: null,
+      recommendedActions: [],
+      warnings: []
+    };
+  }
+
+  try {
+    const parsed = JSON.parse(normalizedText) as Record<string, unknown>;
+    return {
+      format: "json",
+      summary:
+        toNullableString(parsed.summary) ??
+        toNullableString(parsed.conclusion) ??
+        toNullableString(parsed.overview) ??
+        normalizedText.slice(0, 500),
+      rootCause:
+        toNullableString(parsed.rootCause) ??
+        toNullableString(parsed.cause) ??
+        toNullableString(parsed.diagnosis),
+      recommendedActions: [
+        ...toStringArray(parsed.recommendedActions),
+        ...toStringArray(parsed.actions),
+        ...toStringArray(parsed.suggestions)
+      ],
+      warnings: [...toStringArray(parsed.warnings), ...toStringArray(parsed.risks)],
+      confidence: toNullableString(parsed.confidence)
+    };
+  } catch {
+    const lines = normalizedText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    return {
+      format: "text",
+      summary: lines[0]?.slice(0, 500) ?? normalizedText.slice(0, 500),
+      rootCause: null,
+      recommendedActions: lines
+        .filter((line) => /^([-*]|\d+[.)]|建议[:：]|处理[:：]|操作[:：])/.test(line))
+        .map((line) => line.replace(/^([-*]|\d+[.)])\s*/, "")),
+      warnings: []
+    };
+  }
+}
+
+export async function analyzeExceptionWithHermes(exceptionId: string) {
+  const normalizedExceptionId = exceptionId.trim();
+  if (!normalizedExceptionId) {
+    throw new Error("缺少异常记录 ID。");
+  }
+
+  const exceptionRecord = await prisma.exception.findUnique({
+    where: { id: normalizedExceptionId },
+    include: {
+      order: {
+        include: {
+          items: {
+            orderBy: { createdAt: "asc" }
+          }
+        }
+      },
+      label: true
+    }
+  });
+
+  if (!exceptionRecord) {
+    throw new Error("异常记录不存在。");
+  }
+
+  const contextJson = toContextRecord(exceptionRecord.contextJson);
+  const requestedAt = new Date().toISOString();
+  const payload = {
+    requestedAt,
+    source: "exception_detail",
+    exception: {
+      id: exceptionRecord.id,
+      batchId: exceptionRecord.batchId,
+      importBatchId: exceptionRecord.importBatchId,
+      type: exceptionRecord.type,
+      status: exceptionRecord.status,
+      message: exceptionRecord.message,
+      createdAt: exceptionRecord.createdAt.toISOString(),
+      updatedAt: exceptionRecord.updatedAt.toISOString(),
+      context: contextJson
+    },
+    order: exceptionRecord.order
+      ? {
+          id: exceptionRecord.order.id,
+          orderId: exceptionRecord.order.orderId,
+          labelId: exceptionRecord.order.labelId,
+          trackingNumber: exceptionRecord.order.trackingNumber,
+          shippingChannel: exceptionRecord.order.shippingChannel,
+          waveGroupId: exceptionRecord.order.waveGroupId,
+          isCbt: exceptionRecord.order.isCbt,
+          status: exceptionRecord.order.status,
+          labelFilePath: exceptionRecord.order.labelFilePath,
+          labelPageNumber: exceptionRecord.order.labelPageNumber,
+          items: exceptionRecord.order.items.map((item) => ({
+            sku: item.sku,
+            quantity: item.quantity,
+            location: item.location,
+            warehouseBin: item.warehouseBin
+          }))
+        }
+      : null,
+    label: exceptionRecord.label
+      ? {
+          id: exceptionRecord.label.id,
+          labelId: exceptionRecord.label.labelId,
+          trackingNumber: exceptionRecord.label.trackingNumber,
+          shippingChannel: exceptionRecord.label.shippingChannel,
+          hasCbt: exceptionRecord.label.hasCbt,
+          filePath: exceptionRecord.label.filePath,
+          pageNumber: exceptionRecord.label.pageNumber,
+          parseStatus: exceptionRecord.label.parseStatus,
+          recognitionMethod: exceptionRecord.label.recognitionMethod,
+          rawText: exceptionRecord.label.rawText
+        }
+      : null
+  };
+
+  const result = await requestHermesSuggestion("EXCEPTION_ANALYSIS", payload);
+  const responseText = typeof result.responseText === "string" ? result.responseText.trim() : "";
+  const summary = summarizeHermesExceptionResponse(responseText);
+
+  await prisma.exception.update({
+    where: { id: normalizedExceptionId },
+    data: {
+      contextJson: {
+        ...contextJson,
+        hermesAnalysis: {
+          requestedAt,
+          completedAt: new Date().toISOString(),
+          status: result.ok ? "SUCCESS" : result.skipped ? "SKIPPED" : "FAILED",
+          message: result.message,
+          fallback: !result.ok,
+          fallbackReason: result.ok ? null : result.message,
+          responseText: responseText || null,
+          summary,
+          requestSnapshot: {
+            source: payload.source,
+            exceptionId: exceptionRecord.id,
+            orderId: exceptionRecord.order?.orderId ?? null,
+            labelId: exceptionRecord.label?.labelId ?? exceptionRecord.order?.labelId ?? null
+          }
+        }
+      }
+    }
+  });
+
+  await logOperation({
+    action: "exception.hermes_analysis",
+    entityType: "exception",
+    entityId: exceptionRecord.id,
+    importBatchId: exceptionRecord.importBatchId,
+    detailJson: {
+      status: result.ok ? "SUCCESS" : result.skipped ? "SKIPPED" : "FAILED",
+      message: result.message,
+      fallback: !result.ok
+    }
+  });
+
+  return {
+    status: result.ok ? "SUCCESS" : result.skipped ? "SKIPPED" : "FAILED",
+    message: result.message,
+    responseText,
+    summary
+  };
 }
 
 export async function resolveExceptionManually(input: ResolveExceptionInput) {
@@ -85,17 +280,7 @@ export async function resolveExceptionManually(input: ResolveExceptionInput) {
   }
 
   const normalizedTracking = input.trackingNumber ? normalizeToken(input.trackingNumber) : undefined;
-  const manualOrderId = input.manualOrderId?.trim();
-
   const matchedOrder =
-    (manualOrderId
-      ? await prisma.order.findFirst({
-          where: {
-            batchId: exceptionRecord.batchId,
-            orderId: manualOrderId
-          }
-        })
-      : null) ??
     (normalizedTracking
       ? await prisma.order.findFirst({
           where: {
@@ -146,11 +331,10 @@ export async function resolveExceptionManually(input: ResolveExceptionInput) {
       data: {
         orderPk: exceptionRecord.orderPk,
         status: "OPEN",
-        message: `人工修正已保存，但仍未关联到订单。${input.note ? ` ${input.note}` : ""}`,
+        message: `人工修正已保存，但订单表中没有找到对应追踪单号，可能是面单多出或表格无对应订单。${input.note ? ` ${input.note}` : ""}`,
         contextJson: {
           ...contextJson,
           manualCorrection: {
-            manualOrderId: manualOrderId || null,
             trackingNumber: normalizedTracking || null,
             shippingChannel: input.shippingChannel?.trim() || null,
             hasCbt: input.hasCbt,
@@ -169,7 +353,6 @@ export async function resolveExceptionManually(input: ResolveExceptionInput) {
     entityId: exceptionRecord.id,
     importBatchId: exceptionRecord.importBatchId,
     detailJson: {
-      manualOrderId: manualOrderId || null,
       trackingNumber: normalizedTracking || null,
       shippingChannel: input.shippingChannel?.trim() || null,
       hasCbt: input.hasCbt,

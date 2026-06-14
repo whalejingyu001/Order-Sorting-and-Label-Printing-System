@@ -6,7 +6,12 @@ import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { confirmPrint, handleSkuScan } from "@/modules/scan-engine/service";
 import { requestHermesSuggestion } from "@/modules/agent/agent-orchestrator";
 import { processUploadBatch } from "@/modules/batch-service";
-import { resolveExceptionManually, returnOrderToException } from "@/modules/exception-engine/service";
+import {
+  analyzeExceptionWithHermes,
+  resolveExceptionManually,
+  returnOrderToException
+} from "@/modules/exception-engine/service";
+import { importInventoryFile } from "@/modules/inventory/service";
 import { createLabelTemplate, updateLabelTemplate } from "@/modules/label-templates/service";
 import { updateWaveRule } from "@/modules/wave-rules/service";
 import { prisma } from "@/lib/prisma";
@@ -122,6 +127,24 @@ export async function requestHermesExceptionAnalysisAction() {
   revalidatePath("/settings");
 }
 
+export async function requestHermesExceptionItemAction(formData: FormData) {
+  await ensureSystemBootstrap();
+
+  await analyzeExceptionWithHermes(String(formData.get("exceptionId") || ""));
+
+  revalidatePath("/exceptions");
+  revalidatePath("/settings");
+}
+
+export async function requestHermesExceptionByIdAction(exceptionId: string) {
+  await ensureSystemBootstrap();
+
+  await analyzeExceptionWithHermes(exceptionId);
+
+  revalidatePath("/exceptions");
+  revalidatePath("/settings");
+}
+
 export async function createLabelTemplateAction(formData: FormData) {
   await ensureSystemBootstrap();
   const sampleFile = formData.get("sampleFile");
@@ -175,7 +198,6 @@ export async function resolveExceptionAction(formData: FormData) {
 
   const result = await resolveExceptionManually({
     exceptionId: String(formData.get("exceptionId") || ""),
-    manualOrderId: String(formData.get("manualOrderId") || "").trim(),
     trackingNumber: String(formData.get("trackingNumber") || "").trim(),
     shippingChannel: String(formData.get("shippingChannel") || "").trim(),
     hasCbt: String(formData.get("hasCbt") || "") === "on",
@@ -233,4 +255,18 @@ export async function returnOrderToExceptionAction(formData: FormData) {
   revalidatePath("/exceptions");
   revalidatePath("/");
   redirect("/exceptions");
+}
+
+export async function importInventoryAction(formData: FormData) {
+  await ensureSystemBootstrap();
+
+  const inventoryFile = formData.get("inventoryFile");
+  if (!(inventoryFile instanceof File)) {
+    throw new Error("请上传库存文件。");
+  }
+
+  await importInventoryFile(inventoryFile);
+
+  revalidatePath("/settings");
+  revalidatePath("/waves");
 }

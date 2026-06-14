@@ -2,6 +2,7 @@ import { OrderStatus, WaveGroupStatus, WaveGroupType } from "@prisma/client";
 import { WAVE_GROUP_DEFINITIONS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { logOperation } from "../operation-logs/service";
+import { detectShippingChannelByTrackingNumber } from "../label-parser";
 import { resolveWaveRuleTarget } from "../wave-rules/service";
 
 export async function rebuildWaveGroups(batchId: string, importBatchId?: string | null) {
@@ -57,7 +58,10 @@ export async function rebuildWaveGroups(batchId: string, importBatchId?: string 
     }
 
     const linkedLabel = order.labels[0];
-    const effectiveShippingChannel = linkedLabel?.shippingChannel ?? order.shippingChannel;
+    const effectiveShippingChannel =
+      detectShippingChannelByTrackingNumber(linkedLabel?.trackingNumber ?? order.trackingNumber) ??
+      linkedLabel?.shippingChannel ??
+      order.shippingChannel;
     const effectiveIsCbt = linkedLabel?.hasCbt ?? order.isCbt;
     const skuKinds = new Set(order.items.map((item) => item.sku)).size;
     const totalQuantity = order.items.reduce((sum, item) => sum + item.quantity, 0);

@@ -25,6 +25,14 @@ export const CBT_PATTERNS = [
   /Key[1Il]\s*:\s*.*CBT/i
 ] as const;
 
+const FIXED_LENGTH_TRACKING_PREFIXES = [
+  { prefix: "GFUS", length: 18 },
+  { prefix: "UUS", length: 19 },
+  { prefix: "SPX", length: 18 },
+  { prefix: "1LS", length: 15 },
+  { prefix: "1Z", length: 18 }
+] as const;
+
 export async function splitPdfLabels(
   fileBuffer: Buffer,
   targetDir: string
@@ -144,18 +152,58 @@ export function detectShippingChannel(rawText: string) {
   return undefined;
 }
 
+function extractFixedLengthTrackingByPrefix(rawText: string) {
+  const compactText = normalizeVisualLatinText(rawText).replace(/[^A-Z0-9]/gi, "").toUpperCase();
+
+  for (const candidate of FIXED_LENGTH_TRACKING_PREFIXES) {
+    const start = compactText.indexOf(candidate.prefix);
+    if (start < 0) {
+      continue;
+    }
+
+    const value = compactText.slice(start, start + candidate.length);
+    if (value.length === candidate.length) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+function extractUspsTracking(rawText: string) {
+  const compactText = normalizeVisualLatinText(rawText).replace(/\s+/g, " ");
+  const keywordMatch = compactText.match(
+    /USPS\s+TRACKING\s*#?(?:\s*USPS\s+SHIP)?[^0-9]*((?:9(?:\s*\d){21}))/i
+  );
+  if (keywordMatch?.[1]) {
+    return normalizeTrackingNumber(keywordMatch[1]);
+  }
+
+  const normalizedDigits = normalizeVisualLatinText(rawText).replace(/[^A-Z0-9]/gi, "");
+  const candidateMatch = normalizedDigits.match(/9\d{21}/);
+  if (candidateMatch?.[0]) {
+    return candidateMatch[0];
+  }
+
+  return undefined;
+}
+
 export function extractTrackingNumber(rawText: string) {
+  const fixedLengthPrefixMatch = extractFixedLengthTrackingByPrefix(rawText);
+  if (fixedLengthPrefixMatch) {
+    return fixedLengthPrefixMatch;
+  }
+
+  const uspsTracking = extractUspsTracking(rawText);
+  if (uspsTracking) {
+    return uspsTracking;
+  }
+
   const compactText = normalizeVisualLatinText(rawText).replace(/\s+/g, " ");
   const patterns = [
-    /USPS\s+TRACKING\s*#?(?:\s*USPS\s+SHIP)?[^\dA-Z]*((?:9(?:\s*\d){21}))/i,
     /FEDEX\s+TRACKING\s+ID#?\s*([0-9 ]{12,20})/i,
     /\b((?:1Z\s*[0-9A-Z](?:\s*[0-9A-Z]){15}))\b/i,
-    /\b((?:9(?:\s*\d){21}))\b/,
-    /\b(GFUS[0-9A-Z]{14})\b/i,
     /\b(SWX[0-9A-Z]{16,18}(?:\/\d+)?)\b/i,
-    /\b(UUS[0-9A-Z]{16})\b/i,
-    /\b(SPX[A-Z0-9]{15})\b/i,
-    /\b(1LS[0-9A-Z]{12})\b/i,
     /\b((?:\d\s*){12})\b/,
     /TRACKING(?:\s+NUMBER)?[:#\s]*([A-Z0-9 /-]{8,})/i
   ];

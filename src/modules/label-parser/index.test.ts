@@ -53,3 +53,18 @@ test("extractTrackingNumber preserves truncated SwiftX OCR candidate", () => {
   const text = "SWX7630000000872315/1";
   assert.equal(extractTrackingNumber(text), "SWX7630000000872315");
 });
+
+test("extractTrackingNumber trims trailing PDF garbage from GOFO tracking", () => {
+  const text = "TK GFUS01055612424193399 EWR.H BOS01 Reference4: CBTGofoCarteret";
+  assert.equal(extractTrackingNumber(text), "GFUS01055612424193");
+});
+
+test("extractTrackingNumber keeps full USPS tracking when trailing SKU noise exists", () => {
+  const text = "USPS TRACKING # USPS Ship 9200 1903 9410 9110 0627 719070-green*1;9070-black*1";
+  assert.equal(extractTrackingNumber(text), "9200190394109110062771");
+});
+
+test("extractTrackingNumber trims trailing PDF garbage from LaserShip tracking", () => {
+  const text = "Ref. 1: CBTOnTracCarteret 1LSD96I000YZ507 Ready By:";
+  assert.equal(extractTrackingNumber(text), "1LSD96I000YZ507");
+});

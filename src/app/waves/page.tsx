@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { ActionAnchor, ActionLink, DataTable, ProgressText, Section, StatusPill } from "@/components/ui";
 
+export const dynamic = "force-dynamic";
+
 export default async function WavesPage() {
   await ensureSystemBootstrap();
   const waveGroups = await prisma.waveGroup.findMany({
@@ -39,6 +41,13 @@ export default async function WavesPage() {
           <StatusPill key={`${group.id}-status`}>{group.status}</StatusPill>,
           <div key={`${group.id}-actions`} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <ActionLink href={`/waves/${group.id}`}>查看</ActionLink>
+            <ActionAnchor
+              href={`/api/waves/${group.id}/pick-list`}
+              disabled={group.totalOrders === 0}
+              title={group.totalOrders === 0 ? "当前波次组暂无拣货单可导出" : undefined}
+            >
+              导出拣货单
+            </ActionAnchor>
             <ActionAnchor
               href={`/api/waves/${group.id}/labels`}
               disabled={group.orders.length === 0}

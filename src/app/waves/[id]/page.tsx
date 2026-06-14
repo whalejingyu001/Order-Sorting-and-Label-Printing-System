@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
 import { ActionAnchor, ActionLink, DataTable, ProgressText, Section } from "@/components/ui";
+import { getSkuLocationMap } from "@/modules/inventory/service";
 
 export default async function WaveDetailPage({
   params,
@@ -38,7 +39,9 @@ export default async function WaveDetailPage({
       skuSummary.set(item.sku, current);
     }
   }
+  const skuLocationMap = await getSkuLocationMap([...skuSummary.keys()]);
   const exportableLabelCount = waveGroup.orders.filter((order) => Boolean(order.labelFilePath)).length;
+  const exportablePickListCount = skuSummary.size;
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
@@ -63,14 +66,23 @@ export default async function WaveDetailPage({
         </div>
       </Section>
 
-      <Section title="拣货单" description="按 SKU 聚合需求数量与涉及订单数，库位字段先预留。">
+      <Section title="拣货单" description="按 SKU 聚合需求数量与涉及订单数，并自动带出 SKU 对应库位。">
+        <div style={{ marginTop: -4, marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <ActionAnchor
+            href={`/api/waves/${waveGroup.id}/pick-list`}
+            disabled={exportablePickListCount === 0}
+            title={exportablePickListCount === 0 ? "当前波次组暂无拣货单可导出" : undefined}
+          >
+            导出当前波次拣货单
+          </ActionAnchor>
+        </div>
         <DataTable
           headers={["SKU", "需求数量", "涉及订单数", "库位", "备注"]}
           rows={[...skuSummary.entries()].map(([sku, summary]) => [
             sku,
             summary.quantity,
             summary.orderCount,
-            "预留",
+            skuLocationMap.get(sku) ?? "未配置",
             ""
           ])}
         />
@@ -86,7 +98,10 @@ export default async function WaveDetailPage({
             order.trackingNumber ?? "-",
             order.labelPageNumber ?? "-",
             order.items
-              .map((item: (typeof order.items)[number]) => `${item.sku} x ${item.quantity}`)
+              .map((item: (typeof order.items)[number]) => {
+                const location = skuLocationMap.get(item.sku);
+                return `${item.sku} x ${item.quantity}${location ? ` [${location}]` : ""}`;
+              })
               .join(", "),
             <form key={`${order.id}-return-exception`} action={returnOrderToExceptionAction}>
               <input type="hidden" name="orderPk" value={order.id} />

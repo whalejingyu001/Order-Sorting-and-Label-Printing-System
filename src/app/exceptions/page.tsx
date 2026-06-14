@@ -1,12 +1,16 @@
 import {
   clearExceptionDataAction,
+  requestHermesExceptionItemAction,
   requestHermesExceptionAnalysisAction,
   resolveExceptionAction
 } from "@/app/actions";
+import { ExceptionHermesSuggestion } from "@/app/exceptions/exception-hermes-suggestion";
 import { ExceptionLabelPreview } from "@/app/exceptions/exception-label-preview";
 import { DataTable, Section, StatusPill } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
 
 export default async function ExceptionsPage() {
   await ensureSystemBootstrap();
@@ -35,7 +39,7 @@ export default async function ExceptionsPage() {
       </div>
 
       <DataTable
-        headers={["异常原因", "状态", "订单信息", "SKU / 面单", "面单预览", "异常说明", "人工处理", "时间"]}
+        headers={["异常原因", "状态", "订单信息", "SKU / 面单", "面单预览", "异常说明", "Hermes 分析", "人工处理", "时间"]}
         rows={exceptions.map((item: (typeof exceptions)[number]) => [
           item.type,
           <StatusPill key={`${item.id}-status`}>{item.status}</StatusPill>,
@@ -52,14 +56,17 @@ export default async function ExceptionsPage() {
             hasPreview={Boolean(item.label?.filePath ?? item.order?.labelFilePath)}
           />,
           item.message,
+          <div key={`${item.id}-hermes`} style={hermesCellStyle}>
+            <form action={requestHermesExceptionItemAction}>
+              <input type="hidden" name="exceptionId" value={item.id} />
+              <button type="submit" style={secondaryButtonStyle}>
+                按条请求 Hermes 分析
+              </button>
+            </form>
+            <ExceptionHermesSuggestion contextJson={item.contextJson} />
+          </div>,
           <form key={`${item.id}-resolve`} action={resolveExceptionAction} style={formStyle}>
             <input type="hidden" name="exceptionId" value={item.id} />
-            <input
-              name="manualOrderId"
-              placeholder="手动订单号"
-              defaultValue={item.order?.orderId ?? ""}
-              style={inputStyle}
-            />
             <input
               name="trackingNumber"
               placeholder="追踪单号"
@@ -102,10 +109,26 @@ const dangerButtonStyle: React.CSSProperties = {
   background: "var(--danger)"
 };
 
+const secondaryButtonStyle: React.CSSProperties = {
+  padding: "10px 14px",
+  borderRadius: 12,
+  border: "1px solid var(--border)",
+  background: "white",
+  color: "var(--accent)",
+  cursor: "pointer",
+  fontWeight: 600
+};
+
 const formStyle: React.CSSProperties = {
   display: "grid",
   gap: 8,
   minWidth: 220
+};
+
+const hermesCellStyle: React.CSSProperties = {
+  display: "grid",
+  gap: 10,
+  minWidth: 280
 };
 
 const inputStyle: React.CSSProperties = {

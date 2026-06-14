@@ -216,6 +216,32 @@ sqlite3 /Users/bh/.codex-data/wms-order-picking-system/dev.db < prisma/init.sql
 - `HERMES_MODE` 当前固定建议用 `advisory`
 - Hermes 不可用时主流程仍正常运行
 
+本地先跑通 Hermes 链路的推荐配置：
+
+```env
+HERMES_ENABLED=true
+HERMES_BASE_URL=http://localhost:3000/api/hermes/mock
+HERMES_API_KEY=
+HERMES_MODE=advisory
+```
+
+说明：
+
+- 以上配置会命中项目内置的本地 mock Hermes，方便先验证异常页、上传解析页、日志记录是否打通
+- 后续拿到正式 Hermes 服务后，只需要把 `HERMES_BASE_URL` 替换成真实地址，`HERMES_API_KEY` 填入真实 key
+- 当前 Hermes 统一请求地址约定为 `POST {HERMES_BASE_URL}/tasks`
+- 推荐返回 JSON 结构如下：
+
+```json
+{
+  "summary": "一句话摘要",
+  "rootCause": "问题原因",
+  "recommendedActions": ["建议动作1", "建议动作2"],
+  "warnings": ["风险提示1"],
+  "confidence": "low | medium | high"
+}
+```
+
 ## 关键数据记录
 
 当前关键动作都会保留数据库记录：
