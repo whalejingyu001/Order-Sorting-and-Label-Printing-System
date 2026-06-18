@@ -2,12 +2,15 @@ import { importInventoryAction } from "@/app/actions";
 import { DataTable, Section, StatCard, Grid } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/modules/auth/permissions";
 import { getHermesStatusSnapshot } from "@/modules/agent/agent-orchestrator";
+import { requirePagePermission } from "@/modules/auth/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await ensureSystemBootstrap();
+  await requirePagePermission(PERMISSIONS.SETTINGS_MANAGE, "/settings");
 
   const hermesStatus = getHermesStatusSnapshot();
   const recentAgentLogs = await prisma.agentLog.findMany({

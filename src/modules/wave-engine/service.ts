@@ -2,7 +2,7 @@ import { OrderStatus, WaveGroupStatus, WaveGroupType } from "@prisma/client";
 import { WAVE_GROUP_DEFINITIONS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { logOperation } from "../operation-logs/service";
-import { detectShippingChannelByTrackingNumber } from "../label-parser";
+import { detectShippingChannelByTrackingNumber } from "../shipping-channel/service";
 import { resolveWaveRuleTarget } from "../wave-rules/service";
 
 export async function rebuildWaveGroups(batchId: string, importBatchId?: string | null) {

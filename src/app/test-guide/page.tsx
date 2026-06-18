@@ -1,17 +1,20 @@
 import { ActionLink, DataTable, Section } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { hasPermission, requirePagePermission } from "@/modules/auth/service";
 
 export default async function TestGuidePage() {
   await ensureSystemBootstrap();
+  const currentUser = await requirePagePermission(PERMISSIONS.DASHBOARD_READ, "/test-guide");
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
       <Section title="测试流程引导页" description="按下面步骤操作，非技术人员也可以完整跑一遍浏览器测试流程。">
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <ActionLink href="/uploads">第一步：去上传页</ActionLink>
+          {hasPermission(currentUser, PERMISSIONS.UPLOADS_MANAGE) ? <ActionLink href="/uploads">第一步：去上传页</ActionLink> : null}
           <ActionLink href="/waves">第三步：查看波次组</ActionLink>
-          <ActionLink href="/exceptions">第七步：看异常</ActionLink>
-          <ActionLink href="/settings">第七步：看系统日志</ActionLink>
+          {hasPermission(currentUser, PERMISSIONS.EXCEPTIONS_MANAGE) ? <ActionLink href="/exceptions">第七步：看异常</ActionLink> : null}
+          {hasPermission(currentUser, PERMISSIONS.SETTINGS_MANAGE) ? <ActionLink href="/settings">第七步：看系统日志</ActionLink> : null}
         </div>
       </Section>
 

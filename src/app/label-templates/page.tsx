@@ -1,10 +1,13 @@
 import { Section } from "@/components/ui";
 import { LabelTemplateStudio } from "@/components/label-template-studio";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { requirePagePermission } from "@/modules/auth/service";
 import { listLabelTemplates } from "@/modules/label-templates/service";
 
 export default async function LabelTemplatesPage() {
   await ensureSystemBootstrap();
+  await requirePagePermission(PERMISSIONS.TEMPLATES_MANAGE, "/label-templates");
   const templates = await listLabelTemplates();
 
   return (

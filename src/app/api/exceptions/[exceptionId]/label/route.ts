@@ -2,11 +2,18 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { getCurrentUserContext, hasPermission } from "@/modules/auth/service";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ exceptionId: string }> }
 ) {
+  const currentUser = await getCurrentUserContext();
+  if (!hasPermission(currentUser, PERMISSIONS.EXCEPTIONS_MANAGE)) {
+    return new NextResponse("Forbidden", { status: currentUser ? 403 : 401 });
+  }
+
   const { exceptionId } = await params;
   const exceptionRecord = await prisma.exception.findUnique({
     where: { id: exceptionId },

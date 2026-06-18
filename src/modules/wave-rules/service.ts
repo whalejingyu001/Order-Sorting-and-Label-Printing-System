@@ -1,4 +1,4 @@
-import { Prisma, WaveRule, WaveGroupType } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { DEFAULT_WAVE_RULES, WAVE_GROUP_DEFINITIONS } from "@/lib/constants";
 import { isUsps, parseJsonInput } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";

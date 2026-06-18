@@ -1,8 +1,10 @@
-import { returnOrderToExceptionAction } from "@/app/actions";
+import { returnOrderToExceptionAction } from "./actions";
 import { notFound } from "next/navigation";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
 import { ActionAnchor, ActionLink, DataTable, ProgressText, Section } from "@/components/ui";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { hasPermission, requirePagePermission } from "@/modules/auth/service";
 import { getSkuLocationMap } from "@/modules/inventory/service";
 
 export default async function WaveDetailPage({
@@ -13,6 +15,7 @@ export default async function WaveDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await ensureSystemBootstrap();
+  const currentUser = await requirePagePermission(PERMISSIONS.WAVES_READ, "/waves");
   const { id } = await params;
   const resolvedSearchParams = await searchParams;
   const resolved = resolvedSearchParams.resolved === "1";
@@ -55,26 +58,32 @@ export default async function WaveDetailPage({
           当前进度 <ProgressText completed={waveGroup.completedOrders} total={waveGroup.totalOrders} />
         </p>
         <div style={{ marginTop: 16, display: "flex", gap: 12 }}>
-          <ActionLink href={`/waves/${waveGroup.id}/scan`}>开始作业</ActionLink>
-          <ActionAnchor
-            href={`/api/waves/${waveGroup.id}/labels`}
-            disabled={exportableLabelCount === 0}
-            title={exportableLabelCount === 0 ? "当前波次组暂无已匹配面单可导出" : undefined}
-          >
-            导出当前波次面单
-          </ActionAnchor>
+          {hasPermission(currentUser, PERMISSIONS.SCAN_OPERATE) ? (
+            <ActionLink href={`/waves/${waveGroup.id}/scan`}>开始作业</ActionLink>
+          ) : null}
+          {hasPermission(currentUser, PERMISSIONS.LABELS_EXPORT) ? (
+            <ActionAnchor
+              href={`/api/waves/${waveGroup.id}/labels`}
+              disabled={exportableLabelCount === 0}
+              title={exportableLabelCount === 0 ? "当前波次组暂无已匹配面单可导出" : undefined}
+            >
+              导出当前波次面单
+            </ActionAnchor>
+          ) : null}
         </div>
       </Section>
 
       <Section title="拣货单" description="按 SKU 聚合需求数量与涉及订单数，并自动带出 SKU 对应库位。">
         <div style={{ marginTop: -4, marginBottom: 16, display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <ActionAnchor
-            href={`/api/waves/${waveGroup.id}/pick-list`}
-            disabled={exportablePickListCount === 0}
-            title={exportablePickListCount === 0 ? "当前波次组暂无拣货单可导出" : undefined}
-          >
-            导出当前波次拣货单
-          </ActionAnchor>
+          {hasPermission(currentUser, PERMISSIONS.PICK_LIST_EXPORT) ? (
+            <ActionAnchor
+              href={`/api/waves/${waveGroup.id}/pick-list`}
+              disabled={exportablePickListCount === 0}
+              title={exportablePickListCount === 0 ? "当前波次组暂无拣货单可导出" : undefined}
+            >
+              导出当前波次拣货单
+            </ActionAnchor>
+          ) : null}
         </div>
         <DataTable
           headers={["SKU", "需求数量", "涉及订单数", "库位", "备注"]}
@@ -103,13 +112,17 @@ export default async function WaveDetailPage({
                 return `${item.sku} x ${item.quantity}${location ? ` [${location}]` : ""}`;
               })
               .join(", "),
-            <form key={`${order.id}-return-exception`} action={returnOrderToExceptionAction}>
-              <input type="hidden" name="orderPk" value={order.id} />
-              <input type="hidden" name="note" value="人工从波次组退回异常池" />
-              <button type="submit" style={returnButtonStyle}>
-                返回异常订单
-              </button>
-            </form>
+            hasPermission(currentUser, PERMISSIONS.EXCEPTIONS_MANAGE) ? (
+              <form key={`${order.id}-return-exception`} action={returnOrderToExceptionAction}>
+                <input type="hidden" name="orderPk" value={order.id} />
+                <input type="hidden" name="note" value="人工从波次组退回异常池" />
+                <button type="submit" style={returnButtonStyle}>
+                  返回异常订单
+                </button>
+              </form>
+            ) : (
+              "-"
+            )
           ])}
         />
       </Section>

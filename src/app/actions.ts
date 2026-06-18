@@ -3,21 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
-import { confirmPrint, handleSkuScan } from "@/modules/scan-engine/service";
-import { requestHermesSuggestion } from "@/modules/agent/agent-orchestrator";
-import { processUploadBatch } from "@/modules/batch-service";
-import {
-  analyzeExceptionWithHermes,
-  resolveExceptionManually,
-  returnOrderToException
-} from "@/modules/exception-engine/service";
-import { importInventoryFile } from "@/modules/inventory/service";
-import { createLabelTemplate, updateLabelTemplate } from "@/modules/label-templates/service";
-import { updateWaveRule } from "@/modules/wave-rules/service";
+import { assertActionPermission, loginWithPassword, logoutCurrentUser } from "@/modules/auth/service";
+import { PERMISSIONS } from "@/modules/auth/permissions";
 import { prisma } from "@/lib/prisma";
 
 export async function uploadBatchAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.UPLOADS_MANAGE);
+  const { processUploadBatch } = await import("@/modules/batch-service");
   const batchName = String(formData.get("batchName") || "").trim();
   const orderFile = formData.get("orderFile");
   const labelFile = formData.get("labelFile");
@@ -48,6 +41,8 @@ export async function uploadBatchAction(formData: FormData) {
 
 export async function scanSkuAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.SCAN_OPERATE);
+  const { handleSkuScan } = await import("@/modules/scan-engine/service");
   const waveGroupId = String(formData.get("waveGroupId") || "");
   const sku = String(formData.get("sku") || "").trim().toUpperCase();
   const workstationId = String(formData.get("workstationId") || "").trim() || undefined;
@@ -73,6 +68,8 @@ export async function scanSkuAction(formData: FormData) {
 
 export async function printLabelAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.SCAN_OPERATE);
+  const { confirmPrint } = await import("@/modules/scan-engine/service");
   const orderPk = String(formData.get("orderPk") || "");
   const sku = String(formData.get("sku") || "").trim().toUpperCase();
   const waveGroupId = String(formData.get("waveGroupId") || "");
@@ -87,6 +84,9 @@ export async function printLabelAction(formData: FormData) {
 }
 
 export async function updateWaveRuleAction(formData: FormData) {
+  await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.RULES_MANAGE);
+  const { updateWaveRule } = await import("@/modules/wave-rules/service");
   const id = String(formData.get("id") || "");
   const priority = Number(formData.get("priority") || 0);
   const enabled = String(formData.get("enabled") || "") === "on";
@@ -104,6 +104,9 @@ export async function updateWaveRuleAction(formData: FormData) {
 }
 
 export async function requestHermesDailyReportAction() {
+  await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.DASHBOARD_READ);
+  const { requestHermesSuggestion } = await import("@/modules/agent/agent-orchestrator");
   await requestHermesSuggestion("DAILY_REPORT", {
     requestedAt: new Date().toISOString()
   });
@@ -112,6 +115,9 @@ export async function requestHermesDailyReportAction() {
 }
 
 export async function requestHermesRuleSuggestionAction() {
+  await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.RULES_MANAGE);
+  const { requestHermesSuggestion } = await import("@/modules/agent/agent-orchestrator");
   await requestHermesSuggestion("RULE_OPTIMIZATION", {
     requestedAt: new Date().toISOString()
   });
@@ -120,6 +126,9 @@ export async function requestHermesRuleSuggestionAction() {
 }
 
 export async function requestHermesExceptionAnalysisAction() {
+  await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.EXCEPTIONS_MANAGE);
+  const { requestHermesSuggestion } = await import("@/modules/agent/agent-orchestrator");
   await requestHermesSuggestion("EXCEPTION_ANALYSIS", {
     requestedAt: new Date().toISOString()
   });
@@ -129,6 +138,8 @@ export async function requestHermesExceptionAnalysisAction() {
 
 export async function requestHermesExceptionItemAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.EXCEPTIONS_MANAGE);
+  const { analyzeExceptionWithHermes } = await import("@/modules/exception-engine/service");
 
   await analyzeExceptionWithHermes(String(formData.get("exceptionId") || ""));
 
@@ -138,6 +149,8 @@ export async function requestHermesExceptionItemAction(formData: FormData) {
 
 export async function requestHermesExceptionByIdAction(exceptionId: string) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.EXCEPTIONS_MANAGE);
+  const { analyzeExceptionWithHermes } = await import("@/modules/exception-engine/service");
 
   await analyzeExceptionWithHermes(exceptionId);
 
@@ -147,6 +160,8 @@ export async function requestHermesExceptionByIdAction(exceptionId: string) {
 
 export async function createLabelTemplateAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.TEMPLATES_MANAGE);
+  const { createLabelTemplate } = await import("@/modules/label-templates/service");
   const sampleFile = formData.get("sampleFile");
 
   await createLabelTemplate({
@@ -171,6 +186,8 @@ export async function createLabelTemplateAction(formData: FormData) {
 
 export async function updateLabelTemplateAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.TEMPLATES_MANAGE);
+  const { updateLabelTemplate } = await import("@/modules/label-templates/service");
   const sampleFile = formData.get("sampleFile");
 
   await updateLabelTemplate({
@@ -195,6 +212,8 @@ export async function updateLabelTemplateAction(formData: FormData) {
 
 export async function resolveExceptionAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.EXCEPTIONS_MANAGE);
+  const { resolveExceptionManually } = await import("@/modules/exception-engine/service");
 
   const result = await resolveExceptionManually({
     exceptionId: String(formData.get("exceptionId") || ""),
@@ -217,6 +236,7 @@ export async function resolveExceptionAction(formData: FormData) {
 
 export async function clearWaveDataAction() {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.DATA_RESET);
 
   await prisma.$transaction(async (tx) => {
     await tx.scanLog.deleteMany();
@@ -236,6 +256,7 @@ export async function clearWaveDataAction() {
 
 export async function clearExceptionDataAction() {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.DATA_RESET);
 
   await prisma.exception.deleteMany();
 
@@ -245,6 +266,8 @@ export async function clearExceptionDataAction() {
 
 export async function returnOrderToExceptionAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.EXCEPTIONS_MANAGE);
+  const { returnOrderToException } = await import("@/modules/exception-engine/service");
 
   await returnOrderToException({
     orderPk: String(formData.get("orderPk") || ""),
@@ -259,6 +282,8 @@ export async function returnOrderToExceptionAction(formData: FormData) {
 
 export async function importInventoryAction(formData: FormData) {
   await ensureSystemBootstrap();
+  await assertActionPermission(PERMISSIONS.SETTINGS_MANAGE);
+  const { importInventoryFile } = await import("@/modules/inventory/service");
 
   const inventoryFile = formData.get("inventoryFile");
   if (!(inventoryFile instanceof File)) {
@@ -269,4 +294,30 @@ export async function importInventoryAction(formData: FormData) {
 
   revalidatePath("/settings");
   revalidatePath("/waves");
+}
+
+export async function loginAction(formData: FormData) {
+  await ensureSystemBootstrap();
+
+  const username = String(formData.get("username") || "").trim();
+  const password = String(formData.get("password") || "");
+  const nextPath = String(formData.get("next") || "/").trim() || "/";
+
+  const result = await loginWithPassword({
+    username,
+    password
+  });
+
+  if (!result.success) {
+    redirect(`/login?error=${encodeURIComponent(result.message)}&next=${encodeURIComponent(nextPath)}`);
+  }
+
+  revalidatePath("/");
+  redirect(nextPath.startsWith("/") ? nextPath : "/");
+}
+
+export async function logoutAction() {
+  await logoutCurrentUser();
+  revalidatePath("/");
+  redirect("/login");
 }

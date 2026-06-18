@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
+import { ensureAccessControlBootstrap } from "@/modules/auth/service";
 
 async function main() {
+  await ensureAccessControlBootstrap();
   await prisma.$disconnect();
 }
 

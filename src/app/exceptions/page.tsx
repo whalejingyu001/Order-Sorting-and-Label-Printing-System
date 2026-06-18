@@ -9,11 +9,14 @@ import { ExceptionLabelPreview } from "@/app/exceptions/exception-label-preview"
 import { DataTable, Section, StatusPill } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { requirePagePermission } from "@/modules/auth/service";
 
 export const dynamic = "force-dynamic";
 
 export default async function ExceptionsPage() {
   await ensureSystemBootstrap();
+  await requirePagePermission(PERMISSIONS.EXCEPTIONS_MANAGE, "/exceptions");
 
   const exceptions = await prisma.exception.findMany({
     include: {

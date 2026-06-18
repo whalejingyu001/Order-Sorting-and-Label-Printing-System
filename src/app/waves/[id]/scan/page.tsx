@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
-import { printLabelAction, scanSkuAction } from "@/app/actions";
+import { printLabelAction, scanSkuAction } from "./actions";
 import { ScanEntryForm } from "@/components/scan-entry-form";
 import { ScanPrintCoordinator } from "@/components/scan-print-coordinator";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
 import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { requirePagePermission } from "@/modules/auth/service";
 import { formatPercent } from "@/lib/utils";
 import { Section } from "@/components/ui";
 
@@ -15,6 +17,7 @@ export default async function WaveScanPage({
   params: Promise<{ id: string }>;
 }) {
   await ensureSystemBootstrap();
+  await requirePagePermission(PERMISSIONS.SCAN_OPERATE, "/waves");
   const { id } = await params;
   const resolvedSearchParams = await searchParams;
   const activeOrderId = typeof resolvedSearchParams.orderPk === "string" ? resolvedSearchParams.orderPk : "";

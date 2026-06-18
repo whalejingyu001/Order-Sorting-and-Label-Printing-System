@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { getCurrentUserContext, hasPermission } from "@/modules/auth/service";
 import { getSkuLocationMap } from "@/modules/inventory/service";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const currentUser = await getCurrentUserContext();
+  if (!hasPermission(currentUser, PERMISSIONS.PICK_LIST_EXPORT)) {
+    return new NextResponse("Forbidden", { status: currentUser ? 403 : 401 });
+  }
+
   const { id } = await params;
   const waveGroup = await prisma.waveGroup.findUnique({
     where: { id },

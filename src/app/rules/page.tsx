@@ -1,10 +1,13 @@
 import { requestHermesRuleSuggestionAction, updateWaveRuleAction } from "@/app/actions";
 import { DataTable, Section } from "@/components/ui";
 import { ensureSystemBootstrap } from "@/lib/bootstrap";
+import { PERMISSIONS } from "@/modules/auth/permissions";
+import { requirePagePermission } from "@/modules/auth/service";
 import { listWaveRules } from "@/modules/wave-rules/service";
 
 export default async function RulesPage() {
   await ensureSystemBootstrap();
+  await requirePagePermission(PERMISSIONS.RULES_MANAGE, "/rules");
   const rules = await listWaveRules();
 
   return (

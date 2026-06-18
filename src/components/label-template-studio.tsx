@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createLabelTemplateAction, updateLabelTemplateAction } from "@/app/actions";
 
 type TemplateRegion = {
@@ -299,15 +299,6 @@ function PdfRegionSelector({
   const [drawing, setDrawing] = useState<{ startX: number; startY: number } | null>(null);
   const [draftRegion, setDraftRegion] = useState<TemplateRegion | null>(null);
 
-  const regions = useMemo(
-    () => ({
-      tracking: trackingRegion,
-      channel: channelRegion,
-      cbt: cbtRegion
-    }),
-    [trackingRegion, channelRegion, cbtRegion]
-  );
-
   useEffect(() => {
     let cancelled = false;
 
@@ -359,8 +350,6 @@ function PdfRegionSelector({
     }
     onCbtRegionChange(region);
   };
-
-  const activeRegion = draftRegion ?? regions[activeTarget];
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
